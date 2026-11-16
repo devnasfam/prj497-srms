@@ -180,7 +180,8 @@ export function computeResult(entry: ScoreEntry, policy: AssessmentPolicy, schem
   return { total, grade: band.grade, point: band.point, passed: total >= scheme.passMark, complete: true, errors };
 }
 
-/** Round half up to two decimal places, without binary floating-point drift. */
+/** Round half up to two decimal places. */
 export function round2(value: number): number {
-  return Math.round((value + Number.EPSILON) * 100) / 100;
+  // toPrecision absorbs the binary error (2.175 * 100 is 217.49999999999997) before rounding.
+  return Math.round(Number((value * 100).toPrecision(12))) / 100;
 }

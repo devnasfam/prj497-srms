@@ -37,3 +37,4 @@ ui-debug.log
 api/index.js
 test-results/
 playwright-report/
+!.env.development

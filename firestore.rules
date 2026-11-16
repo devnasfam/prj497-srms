@@ -1,0 +1,151 @@
+rules_version = '2';
+
+// Student Result Management System (PRJ 497).
+//
+// The browser reads Firestore directly and never writes to it: every write
+// goes through the server (Admin SDK, which bypasses these rules). So there is
+// no write rule here that allows anything, and the rules only decide who may
+// read what. The table they implement is "Read access" in
+// docs/architecture/system-architecture.md.
+//
+// Role and status are read from users/{uid} on every request, never from a
+// token claim, so a suspension or a role change takes effect immediately.
+// An account with no users document is denied everything (the lookup fails).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function active() {
+      return signedIn() && me().status == 'active';
+    }
+
+    function hasRole(role) {
+      return active() && me().role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function isOfficer() {
+      return hasRole('exam_officer');
+    }
+
+    function isLecturer() {
+      return hasRole('lecturer');
+    }
+
+    function isStudent() {
+      return hasRole('student');
+    }
+
+    // Admin and exam officer see the whole of the academic record.
+    function isReviewer() {
+      return active() && me().role in ['admin', 'exam_officer'];
+    }
+
+    // True for a lecturer named on the document. A list query proves it with
+    // where('lecturerUids', 'array-contains', uid).
+    function assignedLecturer() {
+      return isLecturer() && request.auth.uid in resource.data.lecturerUids;
+    }
+
+    // Default deny: anything not matched below is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reference data: every active account.
+    match /settings/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /departments/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /programmes/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /sessions/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /semesters/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+    match /courses/{id} {
+      allow read: if active();
+      allow write: if false;
+    }
+
+    // The authorization record. Admin: all. Everyone else: their own document
+    // only, fetched by id (a list is provable only for an administrator).
+    match /users/{uid} {
+      allow get: if isAdmin() || (active() && request.auth.uid == uid);
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+
+    match /students/{id} {
+      allow read: if isReviewer() || (isStudent() && resource.data.userUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /offerings/{id} {
+      allow read: if isReviewer() || assignedLecturer();
+      allow write: if false;
+    }
+
+    match /registrations/{id} {
+      allow read: if isReviewer() || (isStudent() && resource.data.studentUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // A student sees a result only when it is theirs AND published. Their list
+    // query must carry both where-clauses or it cannot be proven.
+    match /results/{id} {
+      allow read: if isReviewer()
+        || assignedLecturer()
+        || (isStudent() && resource.data.studentUid == request.auth.uid && resource.data.published == true);
+      allow write: if false;
+
+      match /revisions/{version} {
+        allow read: if isReviewer();
+        allow write: if false;
+      }
+    }
+
+    match /corrections/{id} {
+      allow read: if isReviewer() || assignedLecturer();
+      allow write: if false;
+    }
+
+    match /summaries/{id} {
+      allow read: if isReviewer() || (isStudent() && resource.data.studentUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Admin: all. Exam officer: own entries, or the results scope.
+    // Lecturer: own entries. Student: none.
+    match /auditLogs/{id} {
+      allow read: if isAdmin()
+        || (isOfficer() && (resource.data.actorUid == request.auth.uid || resource.data.scope == 'results'))
+        || (isLecturer() && resource.data.actorUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /policyHistory/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}
