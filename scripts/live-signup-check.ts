@@ -17,6 +17,7 @@ const signIn = async (email: string, password: string) => (await idp('signInWith
 let failures = 0;
 const check = (label: string, ok: boolean, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : `  ${detail}`}`); if (!ok) failures += 1; };
 
+const ROLE = process.env.ROLE ?? 'student';
 const tag = randomBytes(4).toString('hex');
 const email = `signup-check-${tag}@demo.srms.example`; const password = `Check-${randomBytes(8).toString('hex')}`; const regNo = `CHK/${tag}`;
 const created = await idp('signUp', { email, password, returnSecureToken: true });
@@ -25,13 +26,13 @@ check('new account is created', Boolean(uid), JSON.stringify(created.error ?? {}
 try {
   const sent = await idp('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: created.idToken, continueUrl: `${BASE}/onboarding` });
   check('Firebase accepts the verification email request with the site as continue URL', sent.email === email, JSON.stringify(sent.error ?? {}));
-  const before = await api(created.idToken, 'signup.submit', { fullName: 'Signup Check', regNo });
+  const before = await api(created.idToken, 'signup.submit', (ROLE === 'student' ? { fullName: 'Signup Check', role: ROLE, regNo } : { fullName: 'Signup Check', role: ROLE, staffNo: regNo }));
   check('unverified account cannot submit a registration', before.error?.code === 'forbidden', JSON.stringify(before));
 
   // Stands in for the student opening the emailed link (a second link request this soon is rate limited).
   await getAuth().updateUser(uid, { emailVerified: true });
   const token = await signIn(email, password);
-  const submitted = await api(token, 'signup.submit', { fullName: 'Signup Check', regNo });
+  const submitted = await api(token, 'signup.submit', (ROLE === 'student' ? { fullName: 'Signup Check', role: ROLE, regNo } : { fullName: 'Signup Check', role: ROLE, staffNo: regNo }));
   check('verified account submits a registration', submitted.ok === true, JSON.stringify(submitted));
   const signup = (await getFirestore().doc(`signups/${uid}`).get()).data();
   check('registration is pending with the verified email', signup?.status === 'pending' && signup?.email === email);
@@ -42,13 +43,13 @@ try {
 
   const admin = await signIn('admin@demo.srms.example', DEMO);
   const programme = (await getFirestore().collection('programmes').limit(1).get()).docs[0].data();
-  const decided = await api(admin, 'signups.decide', { uid, approve: true, departmentId: programme.departmentId, programmeId: programme.id, level: programme.levels[0], comment: '' });
+  const decided = await api(admin, 'signups.decide', ROLE === 'student' ? { uid, approve: true, departmentId: programme.departmentId, programmeId: programme.id, level: programme.levels[0], comment: '' } : { uid, approve: true, departmentId: null, programmeId: null, level: null, comment: '' });
   check('administrator approves the registration', decided.ok === true, JSON.stringify(decided));
   const user = (await getFirestore().doc(`users/${uid}`).get()).data();
-  check('approved account is an active student', user?.role === 'student' && user?.status === 'active');
+  check(`approved account is an active ${ROLE}`, user?.role === ROLE && user?.status === 'active');
   const profile = await api(await signIn(email, password), 'profile.update', { phone: '+234 800 000 0001' });
   check('approved student can use the portal', profile.ok === true, JSON.stringify(profile));
-  const again = await api(token, 'signup.submit', { fullName: 'Signup Check', regNo });
+  const again = await api(token, 'signup.submit', (ROLE === 'student' ? { fullName: 'Signup Check', role: ROLE, regNo } : { fullName: 'Signup Check', role: ROLE, staffNo: regNo }));
   check('an approved account cannot register again', again.ok === false, JSON.stringify(again));
 } finally {
   const db = getFirestore(); const user = (await db.doc(`users/${uid}`).get()).data();

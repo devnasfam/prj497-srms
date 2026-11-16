@@ -27,7 +27,7 @@ export default function GetStarted() {
       }
     >
       <div className="space-y-3">
-        <Choice to="/sign-up" icon={UserPlus} title="Create student account" body="New here. Register with your email and registration number." />
+        <Choice to="/sign-up" icon={UserPlus} title="Create an account" body="Students, lecturers and examination officers register here. An administrator confirms your access." />
         <Choice to="/sign-in" icon={LogIn} title="Sign in to existing account" body="You already have a password." />
       </div>
     </AuthLayout>

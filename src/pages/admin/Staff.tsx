@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { orderBy, where } from 'firebase/firestore';
 import { COLLECTIONS, STAFF_ROLES, type UserDoc } from '@shared/models';
+import { useProfile } from '@/auth/context';
 import { listDocs, useAsync } from '@/lib/data';
 import { EMPTY } from '@/lib/format';
-import { AccountStatusBadge, Alert, Button, Card, DataTable, EmptyState, PageHeader, Tabs, useTabParam, type Column } from '@/ui';
+import { AccountStatusBadge, Alert, Badge, Button, Card, DataTable, EmptyState, PageHeader, Tabs, useTabParam, type Column } from '@/ui';
 import { nameOf, ROLE_OPTIONS, useDepartments } from './people/lookups';
 import { AddStaffModal, ManageStaffModal, SetupLinkModal } from './people/StaffModals';
 
@@ -13,6 +14,7 @@ const TABS = ROLE_OPTIONS.map((option) => ({ id: option.value, label: `${option.
 export default function Staff() {
   const [role, setRole] = useTabParam(STAFF_ROLES);
   const departments = useDepartments();
+  const isOwner = useProfile().owner === true;
   const [adding, setAdding] = useState(false);
   const [created, setCreated] = useState<{ name: string; setupLink: string }>();
   const [managingUid, setManagingUid] = useState<string>();
@@ -23,7 +25,7 @@ export default function Staff() {
   const managing = staff.data?.find((user) => user.uid === managingUid);
 
   const columns: Column<UserDoc>[] = [
-    { key: 'name', header: 'Name', cell: (row) => <><span className="block max-w-64 truncate font-medium text-ink">{row.fullName}</span><span className="block max-w-64 truncate text-sm text-ink-muted">{row.email}</span></> },
+    { key: 'name', header: 'Name', cell: (row) => <><span className="flex flex-wrap items-center gap-2"><span className="block max-w-64 truncate font-medium text-ink">{row.fullName}</span>{row.owner && <Badge tone="info">Master administrator</Badge>}</span><span className="block max-w-64 truncate text-sm text-ink-muted">{row.email}</span></> },
     { key: 'staffNo', header: 'Staff number', hideBelow: 'sm', cell: (row) => <span className="num">{row.staffNo ?? EMPTY}</span> },
     { key: 'department', header: 'Department', hideBelow: 'md', cell: (row) => nameOf(departments.data, row.departmentId) || EMPTY },
     { key: 'status', header: 'Status', cell: (row) => <AccountStatusBadge status={row.status} /> },
@@ -52,13 +54,14 @@ export default function Staff() {
       {adding && (
         <AddStaffModal
           role={role}
+          isOwner={isOwner}
           departments={departments.data}
           onClose={() => setAdding(false)}
           onDone={(result) => { setCreated(result); staff.reload(); }}
         />
       )}
       {created && <SetupLinkModal name={created.name} link={created.setupLink} onClose={() => setCreated(undefined)} />}
-      {managing && <ManageStaffModal user={managing} onClose={() => setManagingUid(undefined)} onChanged={staff.reload} />}
+      {managing && <ManageStaffModal user={managing} isOwner={isOwner} onClose={() => setManagingUid(undefined)} onChanged={staff.reload} />}
     </>
   );
 }

@@ -2,6 +2,7 @@ import type { Transaction } from 'firebase-admin/firestore';
 import { ROLE_LABEL, type UserDoc } from '../../shared/models';
 import { auth, db } from '../admin';
 import { setupLink, withNewAuthUser } from '../authUsers';
+import { staffUser } from '../build';
 import { conflict, forbidden } from '../errors';
 import { col, need, ref } from '../store';
 import type { Ctx, Handlers } from '../types';
@@ -17,18 +18,25 @@ function assertNotSelf(uid: string, ctx: Ctx): void {
   if (uid === ctx.actor.uid) throw forbidden('You cannot suspend, deactivate or change the role of your own account.');
 }
 
-export const accounts: Handlers<'users.create' | 'users.setStatus' | 'users.setRole' | 'users.setupLink' | 'profile.update'> = {
+const OWNER_ONLY = 'Only the master administrator can add, remove, suspend or reactivate administrators.';
+const OWNER_PROTECTED = 'The master administrator cannot be suspended, deactivated or given another role. Transfer the master role first.';
+
+/** The actor is re-read inside the transaction: a transfer of the master role takes effect at once. */
+async function assertOwner(tx: Transaction, ctx: Ctx, message = OWNER_ONLY): Promise<UserDoc> {
+  const actor = await need('users', ctx.actor.uid, 'Your account', tx);
+  if (actor.owner !== true || actor.role !== 'admin' || actor.status !== 'active') throw forbidden(message);
+  return actor;
+}
+
+export const accounts: Handlers<'users.create' | 'users.setStatus' | 'users.setRole' | 'users.transferOwnership' | 'users.setupLink' | 'profile.update'> = {
   'users.create': async (input, ctx) => {
+    if (input.role === 'admin') await db().runTransaction((tx) => assertOwner(tx, ctx));
     if (input.departmentId) await need('departments', input.departmentId, 'The department');
     const staffNo = await col('users').where('staffNo', '==', input.staffNo).limit(1).get();
     if (!staffNo.empty) throw conflict(`Staff number ${input.staffNo} is already in use.`);
 
     const uid = await withNewAuthUser(input.email, input.fullName, async (newUid) => {
-      const user: UserDoc = {
-        uid: newUid, fullName: input.fullName, email: input.email, role: input.role, status: 'active',
-        studentId: null, staffNo: input.staffNo, departmentId: input.departmentId, phone: null, createdAt: ctx.now, updatedAt: ctx.now,
-      };
-      await ref('users', newUid).create(user);
+      await ref('users', newUid).create(staffUser(input, newUid, ctx.now));
       return newUid;
     });
     return {
@@ -41,6 +49,8 @@ export const accounts: Handlers<'users.create' | 'users.setStatus' | 'users.setR
     if (input.status !== 'active') assertNotSelf(input.uid, ctx);
     const before = await db().runTransaction(async (tx) => {
       const user = await need('users', input.uid, 'The account', tx);
+      if (user.owner === true && input.status !== 'active') throw forbidden(OWNER_PROTECTED);
+      if (user.role === 'admin') await assertOwner(tx, ctx);
       if (input.status !== 'active') await assertAnAdminRemains(tx, user);
       tx.update(ref('users', input.uid), { status: input.status, updatedAt: ctx.now });
       return user;
@@ -59,6 +69,8 @@ export const accounts: Handlers<'users.create' | 'users.setStatus' | 'users.setR
     const before = await db().runTransaction(async (tx) => {
       const user = await need('users', input.uid, 'The account', tx);
       if (user.role === 'student') throw conflict('A student account cannot be given a staff role.');
+      if (user.owner === true) throw forbidden(OWNER_PROTECTED);
+      if (user.role === 'admin' || input.role === 'admin') await assertOwner(tx, ctx);
       if (input.role !== 'admin') await assertAnAdminRemains(tx, user);
       tx.update(ref('users', input.uid), { role: input.role, updatedAt: ctx.now });
       return user;
@@ -66,6 +78,25 @@ export const accounts: Handlers<'users.create' | 'users.setStatus' | 'users.setR
     return {
       data: {},
       audit: { targetType: 'user', targetId: input.uid, summary: `Changed ${before.fullName} from ${ROLE_LABEL[before.role]} to ${ROLE_LABEL[input.role]}.`, before: { role: before.role }, after: { role: input.role }, reason: input.reason },
+    };
+  },
+
+  'users.transferOwnership': async (input, ctx) => {
+    if (input.uid === ctx.actor.uid) throw conflict('You already hold the master role.');
+    const target = await db().runTransaction(async (tx) => {
+      await assertOwner(tx, ctx, 'Only the master administrator can transfer the master role.');
+      const user = await need('users', input.uid, 'The account', tx);
+      if (user.role !== 'admin' || user.status !== 'active') throw conflict('The master role can only go to an active administrator.');
+      tx.update(ref('users', ctx.actor.uid), { owner: false, updatedAt: ctx.now });
+      tx.update(ref('users', input.uid), { owner: true, updatedAt: ctx.now });
+      return user;
+    });
+    return {
+      data: {},
+      audit: {
+        targetType: 'user', targetId: input.uid, reason: input.reason, before: { owner: ctx.actor.uid }, after: { owner: input.uid },
+        summary: `Transferred the master administrator role from ${ctx.actor.fullName} to ${target.fullName}.`,
+      },
     };
   },
 

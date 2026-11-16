@@ -4,7 +4,7 @@ import { computeResult, DEMO_ASSESSMENT_POLICY, DEMO_GRADING_SCHEME, type Assess
 import {
   ids,
   type CourseDoc, type InstitutionSettings, type OfferingDoc, type RegistrationDoc, type ResultDoc, type ScoreSnapshot,
-  type SemesterDoc, type SessionDoc, type StudentDoc, type SummaryDoc, type UserDoc,
+  type SemesterDoc, type SessionDoc, type StaffRole, type StudentDoc, type SummaryDoc, type UserDoc,
 } from '../shared/models';
 
 type StudentFields = Pick<StudentDoc, 'regNo' | 'fullName' | 'email' | 'departmentId' | 'programmeId' | 'level' | 'admissionSessionId'>;
@@ -22,6 +22,16 @@ export function studentAccount(fields: StudentFields, uid: string, now: number):
       uid, fullName: fields.fullName, email: fields.email, role: 'student', status: 'active',
       studentId: id, staffNo: null, departmentId: fields.departmentId, phone: null, createdAt: now, updatedAt: now,
     },
+  };
+}
+
+type StaffFields = Pick<UserDoc, 'fullName' | 'email' | 'departmentId'> & { role: StaffRole; staffNo: string };
+
+/** The account document of a staff member. Created by an administrator, or by an approved staff sign-up. */
+export function staffUser(fields: StaffFields, uid: string, now: number): UserDoc {
+  return {
+    uid, fullName: fields.fullName, email: fields.email, role: fields.role, status: 'active',
+    studentId: null, staffNo: fields.staffNo, departmentId: fields.departmentId, phone: null, createdAt: now, updatedAt: now,
   };
 }
 

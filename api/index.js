@@ -19813,6 +19813,7 @@ var ROLE_LABEL = {
   exam_officer: "Examination Officer",
   student: "Student"
 };
+var SIGNUP_ROLES = ["student", "lecturer", "exam_officer"];
 var ACCOUNT_STATUSES = ["active", "suspended", "deactivated"];
 var COLLECTIONS = {
   settings: "settings",
@@ -19876,6 +19877,8 @@ var ACTIONS = {
     input: external_exports.strictObject({ fullName: text(), email: email3, role: external_exports.enum(STAFF_ROLES), staffNo: text(40), departmentId: id.nullable() })
   },
   "users.setStatus": { permission: "users.manage", input: external_exports.strictObject({ uid: id, status: external_exports.enum(ACCOUNT_STATUSES), reason: comment }) },
+  /** Owner only. Makes another active administrator the master administrator; the caller stays an administrator. */
+  "users.transferOwnership": { permission: "users.manage", input: external_exports.strictObject({ uid: id, reason: comment.min(5) }) },
   "users.setRole": { permission: "users.manage", input: external_exports.strictObject({ uid: id, role: external_exports.enum(STAFF_ROLES), reason: comment }) },
   /** Returns a one-time link the account owner (staff or student) uses to set a password. */
   "users.setupLink": { permission: "users.manage", input: external_exports.strictObject({ uid: id }) },
@@ -19893,11 +19896,15 @@ var ACTIONS = {
    * Creates or replaces the caller's own pending signup. The response never says whether the
    * registration number matches a record.
    */
-  "signup.submit": { permission: null, input: external_exports.strictObject({ fullName: text(), regNo: text(40) }) },
+  "signup.submit": {
+    permission: null,
+    input: external_exports.strictObject({ fullName: text(), role: external_exports.enum(SIGNUP_ROLES).default("student"), regNo: text(40).nullable().optional(), staffNo: text(40).nullable().optional() }).refine((v) => v.role === "student" ? Boolean(v.regNo) : Boolean(v.staffNo), { message: "Give your registration number (students) or staff number (staff)." })
+  },
   /** Approve creates the student record and the users document for that uid. Refused if the registration number already has a record. */
   "signups.decide": {
     permission: "signups.decide",
-    input: external_exports.strictObject({ uid: id, approve: external_exports.boolean(), departmentId: id.nullable(), programmeId: id.nullable(), level: level.nullable(), comment })
+    /** `role` lets the administrator grant a different role than the one requested; it can never be admin. Staff approval needs no programme or level. */
+    input: external_exports.strictObject({ uid: id, approve: external_exports.boolean(), role: external_exports.enum(SIGNUP_ROLES).nullable().optional(), departmentId: id.nullable(), programmeId: id.nullable(), level: level.nullable(), comment })
   },
   // Academic structure
   "departments.save": { permission: "academic.manage", input: external_exports.strictObject({ id: id.nullable(), name: text(), code: text(12) }) },
@@ -20092,6 +20099,7 @@ var AUDIT_SCOPE = {
   "users.create": "accounts",
   "users.setStatus": "accounts",
   "users.setRole": "accounts",
+  "users.transferOwnership": "accounts",
   "users.setupLink": "accounts",
   "profile.update": "accounts",
   "students.create": "accounts",
@@ -20284,6 +20292,21 @@ function studentAccount(fields, uid, now) {
       createdAt: now,
       updatedAt: now
     }
+  };
+}
+function staffUser(fields, uid, now) {
+  return {
+    uid,
+    fullName: fields.fullName,
+    email: fields.email,
+    role: fields.role,
+    status: "active",
+    studentId: null,
+    staffNo: fields.staffNo,
+    departmentId: fields.departmentId,
+    phone: null,
+    createdAt: now,
+    updatedAt: now
   };
 }
 var SEMESTER_NAMES = { 1: "First Semester", 2: "Second Semester", 3: "Third Semester" };
@@ -20550,26 +20573,21 @@ async function assertAnAdminRemains(tx, leaving) {
 function assertNotSelf(uid, ctx) {
   if (uid === ctx.actor.uid) throw forbidden("You cannot suspend, deactivate or change the role of your own account.");
 }
+var OWNER_ONLY = "Only the master administrator can add, remove, suspend or reactivate administrators.";
+var OWNER_PROTECTED = "The master administrator cannot be suspended, deactivated or given another role. Transfer the master role first.";
+async function assertOwner(tx, ctx, message = OWNER_ONLY) {
+  const actor = await need("users", ctx.actor.uid, "Your account", tx);
+  if (actor.owner !== true || actor.role !== "admin" || actor.status !== "active") throw forbidden(message);
+  return actor;
+}
 var accounts = {
   "users.create": async (input2, ctx) => {
+    if (input2.role === "admin") await db().runTransaction((tx) => assertOwner(tx, ctx));
     if (input2.departmentId) await need("departments", input2.departmentId, "The department");
     const staffNo = await col("users").where("staffNo", "==", input2.staffNo).limit(1).get();
     if (!staffNo.empty) throw conflict(`Staff number ${input2.staffNo} is already in use.`);
     const uid = await withNewAuthUser(input2.email, input2.fullName, async (newUid) => {
-      const user = {
-        uid: newUid,
-        fullName: input2.fullName,
-        email: input2.email,
-        role: input2.role,
-        status: "active",
-        studentId: null,
-        staffNo: input2.staffNo,
-        departmentId: input2.departmentId,
-        phone: null,
-        createdAt: ctx.now,
-        updatedAt: ctx.now
-      };
-      await ref("users", newUid).create(user);
+      await ref("users", newUid).create(staffUser(input2, newUid, ctx.now));
       return newUid;
     });
     return {
@@ -20581,6 +20599,8 @@ var accounts = {
     if (input2.status !== "active") assertNotSelf(input2.uid, ctx);
     const before = await db().runTransaction(async (tx) => {
       const user = await need("users", input2.uid, "The account", tx);
+      if (user.owner === true && input2.status !== "active") throw forbidden(OWNER_PROTECTED);
+      if (user.role === "admin") await assertOwner(tx, ctx);
       if (input2.status !== "active") await assertAnAdminRemains(tx, user);
       tx.update(ref("users", input2.uid), { status: input2.status, updatedAt: ctx.now });
       return user;
@@ -20597,6 +20617,8 @@ var accounts = {
     const before = await db().runTransaction(async (tx) => {
       const user = await need("users", input2.uid, "The account", tx);
       if (user.role === "student") throw conflict("A student account cannot be given a staff role.");
+      if (user.owner === true) throw forbidden(OWNER_PROTECTED);
+      if (user.role === "admin" || input2.role === "admin") await assertOwner(tx, ctx);
       if (input2.role !== "admin") await assertAnAdminRemains(tx, user);
       tx.update(ref("users", input2.uid), { role: input2.role, updatedAt: ctx.now });
       return user;
@@ -20604,6 +20626,28 @@ var accounts = {
     return {
       data: {},
       audit: { targetType: "user", targetId: input2.uid, summary: `Changed ${before.fullName} from ${ROLE_LABEL[before.role]} to ${ROLE_LABEL[input2.role]}.`, before: { role: before.role }, after: { role: input2.role }, reason: input2.reason }
+    };
+  },
+  "users.transferOwnership": async (input2, ctx) => {
+    if (input2.uid === ctx.actor.uid) throw conflict("You already hold the master role.");
+    const target = await db().runTransaction(async (tx) => {
+      await assertOwner(tx, ctx, "Only the master administrator can transfer the master role.");
+      const user = await need("users", input2.uid, "The account", tx);
+      if (user.role !== "admin" || user.status !== "active") throw conflict("The master role can only go to an active administrator.");
+      tx.update(ref("users", ctx.actor.uid), { owner: false, updatedAt: ctx.now });
+      tx.update(ref("users", input2.uid), { owner: true, updatedAt: ctx.now });
+      return user;
+    });
+    return {
+      data: {},
+      audit: {
+        targetType: "user",
+        targetId: input2.uid,
+        reason: input2.reason,
+        before: { owner: ctx.actor.uid },
+        after: { owner: input2.uid },
+        summary: `Transferred the master administrator role from ${ctx.actor.fullName} to ${target.fullName}.`
+      }
     };
   },
   "users.setupLink": async (input2) => {
@@ -21027,17 +21071,29 @@ var students = {
 
 // server/handlers/signups.ts
 var RECORD_EXISTS = "A student record with this registration number already exists. Reject this request and ask the student to activate with the email on record.";
+var requestedRoleOf = (signup) => signup.requestedRole ?? "student";
+var numberOf = (signup) => requestedRoleOf(signup) === "student" ? signup.regNo : signup.staffNo ?? "no staff number";
 var signups = {
   // The pipeline has already established: verified email, no users document. ctx.actor is the applicant.
   "signup.submit": async (input2, ctx) => {
     const { uid, email: email4 } = ctx.actor;
-    const studentId = ids.student(input2.regNo);
-    if (!studentId) throw invalid("The registration number has no letters or digits.");
-    const [record2, pending] = await Promise.all([
-      load("students", studentId),
-      col("signups").where("status", "==", "pending").get()
-    ]);
-    const regNoInUse = record2 !== null || pending.docs.some((doc) => doc.id !== uid && ids.student(doc.data().regNo) === studentId);
+    const requestedRole = input2.role;
+    const isStudent = requestedRole === "student";
+    const regNo = isStudent ? input2.regNo ?? "" : "";
+    const staffNo = isStudent ? null : input2.staffNo ?? null;
+    const studentId = isStudent ? ids.student(regNo) : "";
+    if (isStudent && !studentId) throw invalid("The registration number has no letters or digits.");
+    let regNoInUse = false;
+    if (isStudent) {
+      const [record2, pending] = await Promise.all([
+        load("students", studentId),
+        col("signups").where("status", "==", "pending").get()
+      ]);
+      regNoInUse = record2 !== null || pending.docs.some((doc) => {
+        const other = doc.data();
+        return doc.id !== uid && requestedRoleOf(other) === "student" && ids.student(other.regNo) === studentId;
+      });
+    }
     await db().runTransaction(async (tx) => {
       const existing = await load("signups", uid, tx);
       if (existing?.status === "approved") throw conflict("This account is already set up.");
@@ -21045,7 +21101,9 @@ var signups = {
         uid,
         fullName: input2.fullName,
         email: email4,
-        regNo: input2.regNo,
+        requestedRole,
+        regNo,
+        staffNo,
         status: "pending",
         regNoInUse,
         decidedBy: null,
@@ -21057,7 +21115,8 @@ var signups = {
       };
       tx.set(ref("signups", uid), signup);
     });
-    return { data: {}, audit: { targetType: "signup", targetId: uid, summary: `${input2.fullName} requested registration as ${input2.regNo}.` } };
+    const summary = isStudent ? `${input2.fullName} requested registration as ${regNo}.` : `${input2.fullName} requested ${ROLE_LABEL[requestedRole]} access (staff number ${staffNo}).`;
+    return { data: {}, audit: { targetType: "signup", targetId: uid, summary } };
   },
   "signups.decide": async (input2, ctx) => {
     const decided = { decidedBy: ctx.actor.uid, decidedByName: ctx.actor.fullName, decisionComment: input2.comment || null, decidedAt: ctx.now, updatedAt: ctx.now };
@@ -21065,21 +21124,53 @@ var signups = {
       if (signup.status !== "pending") throw conflict(`This request has already been ${signup.status}.`);
     };
     if (!input2.approve) {
-      if (input2.comment.length < 5) throw invalid("Give the reason for rejecting, so the student knows what to correct.");
+      if (input2.comment.length < 5) throw invalid("Give the reason for rejecting, so the applicant knows what to correct.");
       const signup = await db().runTransaction(async (tx) => {
         const current = await need("signups", input2.uid, "The registration request", tx);
         pendingOnly(current);
         tx.update(ref("signups", input2.uid), { ...decided, status: "rejected" });
         return current;
       });
-      return { data: { studentId: null }, audit: { targetType: "signup", targetId: input2.uid, summary: `Rejected the registration request of ${signup.fullName} (${signup.regNo}).`, reason: input2.comment } };
+      return { data: { studentId: null }, audit: { targetType: "signup", targetId: input2.uid, summary: `Rejected the registration request of ${signup.fullName} (${numberOf(signup)}).`, reason: input2.comment } };
     }
+    const requested = await need("signups", input2.uid, "The registration request");
+    pendingOnly(requested);
+    const grantedRole = input2.role ?? requestedRoleOf(requested);
     const { departmentId, programmeId, level: level2 } = input2;
+    if (grantedRole !== "student") {
+      if (departmentId) await need("departments", departmentId, "The department");
+      const user = await db().runTransaction(async (tx) => {
+        const signup = await need("signups", input2.uid, "The registration request", tx);
+        pendingOnly(signup);
+        if (!signup.staffNo) throw invalid("This request has no staff number. Reject it and ask the applicant to send it again with one.");
+        const [existing, sameNumber] = await Promise.all([
+          load("users", signup.uid, tx),
+          tx.get(col("users").where("staffNo", "==", signup.staffNo).limit(1))
+        ]);
+        if (existing) throw conflict("This account is already set up.");
+        if (!sameNumber.empty) throw conflict(`Staff number ${signup.staffNo} is already in use.`);
+        const account = staffUser({ fullName: signup.fullName, email: signup.email, role: grantedRole, staffNo: signup.staffNo, departmentId: departmentId ?? null }, signup.uid, ctx.now);
+        tx.create(ref("users", signup.uid), account);
+        tx.update(ref("signups", input2.uid), { ...decided, status: "approved", regNoInUse: false });
+        return account;
+      });
+      return {
+        data: { studentId: null },
+        audit: {
+          targetType: "user",
+          targetId: user.uid,
+          reason: input2.comment,
+          after: { role: grantedRole, staffNo: user.staffNo },
+          summary: `Approved the registration request of ${user.fullName} (${user.staffNo}) as ${ROLE_LABEL[grantedRole]}.`
+        }
+      };
+    }
     if (!departmentId || !programmeId || level2 === null) throw invalid("Choose the department, programme and level to approve this request.");
     await assertPlacement({ departmentId, programmeId, level: level2 });
     const student = await db().runTransaction(async (tx) => {
       const signup = await need("signups", input2.uid, "The registration request", tx);
       pendingOnly(signup);
+      if (!ids.student(signup.regNo)) throw invalid("This request has no registration number. Reject it and ask the applicant to send it again with one.");
       const account = studentAccount({ regNo: signup.regNo, fullName: signup.fullName, email: signup.email, departmentId, programmeId, level: level2, admissionSessionId: null }, signup.uid, ctx.now);
       const [record2, user] = await Promise.all([load("students", account.student.id, tx), load("users", signup.uid, tx)]);
       if (record2) throw conflict(RECORD_EXISTS);
@@ -21091,7 +21182,13 @@ var signups = {
     });
     return {
       data: { studentId: student.id },
-      audit: { targetType: "student", targetId: student.id, summary: `Approved the registration request of ${student.fullName} (${student.regNo}).`, reason: input2.comment }
+      audit: {
+        targetType: "student",
+        targetId: student.id,
+        reason: input2.comment,
+        after: { role: "student" },
+        summary: `Approved the registration request of ${student.fullName} (${student.regNo}) as ${ROLE_LABEL.student}.`
+      }
     };
   }
 };

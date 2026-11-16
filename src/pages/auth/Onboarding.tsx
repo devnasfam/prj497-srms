@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { sendEmailVerification, type User } from 'firebase/auth';
 import { Clock, MailCheck } from 'lucide-react';
-import { COLLECTIONS, type SignupDoc } from '@shared/models';
+import { COLLECTIONS, type SignupDoc, type UserDoc } from '@shared/models';
+import { HOME_PATH } from '@shared/permissions';
 import { useAuth } from '@/auth/context';
 import { callAction } from '@/lib/api';
 import { getDocById, useAsync } from '@/lib/data';
 import { Alert, Button, Field, Input, Spinner } from '@/ui';
 import { AuthLayout, authLink } from './AuthLayout';
 import { authErrorMessage } from './firebase-errors';
-import { registrationSchema, type RegistrationValues } from './schemas';
+import { IdentityFields } from './IdentityFields';
+import { registrationSchema, SIGNUP_ROLE_LABEL, signupInput, type RegistrationFields, type RegistrationValues } from './schemas';
 import { clearSignupState, loadDraft, markVerificationSent, verificationSentAt } from './signupDraft';
 
 const RESEND_WAIT_SECONDS = 60;
@@ -107,15 +109,18 @@ function VerifyEmail({ user, onVerified }: { user: User; onVerified: () => void 
 
 function RegistrationForm({ user, signup, onSubmitted }: { user: User; signup: SignupDoc | null; onSubmitted: () => void }) {
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, formState } = useForm<RegistrationValues>({
+  const { register, handleSubmit, formState, control } = useForm<RegistrationFields, unknown, RegistrationValues>({
     resolver: zodResolver(registrationSchema),
-    defaultValues: signup ? { fullName: signup.fullName, regNo: signup.regNo } : (loadDraft() ?? { fullName: user.displayName ?? '', regNo: '' }),
+    defaultValues: signup
+      ? { fullName: signup.fullName, role: signup.requestedRole ?? 'student', regNo: signup.regNo, staffNo: signup.staffNo ?? '' }
+      : (loadDraft() ?? { fullName: user.displayName ?? '', role: 'student', regNo: '', staffNo: '' }),
   });
+  const role = useWatch({ control, name: 'role' }) ?? 'student';
 
   const submit = handleSubmit(async (values) => {
     setError(null);
     try {
-      await callAction('signup.submit', values);
+      await callAction('signup.submit', signupInput(values));
       clearSignupState();
       onSubmitted();
     } catch (caught) {
@@ -126,11 +131,9 @@ function RegistrationForm({ user, signup, onSubmitted }: { user: User; signup: S
   return (
     <form onSubmit={submit} noValidate className="space-y-4">
       {error && <Alert tone="danger">{error}</Alert>}
-      <Field label="Full name" error={formState.errors.fullName?.message} hint="As it appears on your admission documents.">
+      <IdentityFields role={role} register={register} errors={formState.errors} />
+      <Field label="Full name" error={formState.errors.fullName?.message} hint={role === 'student' ? 'As it appears on your admission documents.' : 'As it appears on your staff record.'}>
         <Input autoComplete="name" {...register('fullName')} />
-      </Field>
-      <Field label="Registration number" error={formState.errors.regNo?.message}>
-        <Input autoComplete="off" autoCapitalize="characters" className="num" {...register('regNo')} />
       </Field>
       <Button type="submit" loading={formState.isSubmitting} className="w-full">{signup ? 'Send again' : 'Send for confirmation'}</Button>
     </form>
@@ -141,6 +144,9 @@ function RegistrationForm({ user, signup, onSubmitted }: { user: User; signup: S
 function Registration({ user }: { user: User }) {
   const signup = useAsync(`signup:${user.uid}`, () => getDocById<SignupDoc>(COLLECTIONS.signups, user.uid));
   const status = signup.data?.status;
+  const requestedRole = signup.data?.requestedRole ?? 'student';
+  // Only an approved account has a users document; the administrator may have granted a different role than the one requested.
+  const granted = useAsync(status === 'approved' ? `granted:${user.uid}` : null, () => getDocById<UserDoc>(COLLECTIONS.users, user.uid));
   const { reload } = signup;
 
   useEffect(() => {
@@ -161,7 +167,7 @@ function Registration({ user }: { user: User }) {
 
   if (signup.data === null) {
     return (
-      <Frame step={2} title="Confirm your details" intro="Your email is verified. Check your name and registration number, then send them to the institution." user={user}>
+      <Frame step={2} title="Confirm your details" intro="Your email is verified. Check what you are registering as, your name and your number, then send them to the institution." user={user}>
         <RegistrationForm user={user} signup={null} onSubmitted={reload} />
       </Frame>
     );
@@ -183,7 +189,7 @@ function Registration({ user }: { user: User }) {
     // The AuthProvider's listener sees the new users document and RequireNoProfile redirects; the button is the fallback.
     return (
       <Frame step={3} title="Your registration is confirmed" intro="Opening your dashboard." user={user}>
-        <Button className="w-full" onClick={() => window.location.assign('/student')}>Go to my dashboard</Button>
+        <Button className="w-full" onClick={() => window.location.assign(HOME_PATH[granted.data?.role ?? requestedRole])}>Go to my dashboard</Button>
       </Frame>
     );
   }
@@ -193,10 +199,11 @@ function Registration({ user }: { user: User }) {
       <div className="space-y-4">
         <div className="rounded-lg border border-line bg-surface p-5">
           <Clock aria-hidden className="mb-3 size-6 text-warning" />
-          <p className="text-sm text-ink-soft">Your registration is waiting for the institution to confirm it.</p>
+          <p className="text-sm text-ink-soft">{requestedRole === 'student' ? 'Your registration is waiting for the institution to confirm it.' : 'Your request for staff access is waiting for an administrator.'}</p>
           <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-ink-muted">Name</dt><dd className="text-ink">{signup.data.fullName}</dd>
-            <dt className="text-ink-muted">Registration number</dt><dd className="num text-ink">{signup.data.regNo}</dd>
+            <dt className="text-ink-muted">Registering as</dt><dd className="text-ink">{SIGNUP_ROLE_LABEL[requestedRole]}</dd>
+            <dt className="text-ink-muted">{requestedRole === 'student' ? 'Registration number' : 'Staff number'}</dt><dd className="num text-ink">{requestedRole === 'student' ? signup.data.regNo : signup.data.staffNo}</dd>
           </dl>
           <p className="mt-4 text-sm text-ink-muted">This page updates by itself. You can close it and sign in later.</p>
         </div>

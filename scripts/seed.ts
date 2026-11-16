@@ -98,7 +98,7 @@ function account(uid: string, local: string, role: Role, fullName: string, extra
   users.push(user);
   return user;
 }
-const admin = account('demo-admin', 'admin', 'admin', `${nextName()} (Demo Administrator)`, { staffNo: 'DA/ADM/001' });
+const admin = account('demo-admin', 'admin', 'admin', `${nextName()} (Demo Administrator)`, { staffNo: 'DA/ADM/001', owner: true });
 const officer = account('demo-officer', 'officer', 'exam_officer', `${nextName()} (Demo Exam Officer)`, { staffNo: 'DA/EXO/001' });
 /** Lecturer 0 is the named account; departments are 0,0,1,2. */
 const lecturers = [0, 0, 1, 2].map((d, i) =>

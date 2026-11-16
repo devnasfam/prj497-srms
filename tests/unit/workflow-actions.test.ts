@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS } from '@shared/actions';
-import { PASSWORD_MIN, registrationSchema, signUpSchema } from '../../src/pages/auth/schemas';
+import { PASSWORD_MIN, registrationSchema, signUpSchema, signupInput } from '../../src/pages/auth/schemas';
 import { ROLES, ids, type Role } from '@shared/models';
 import { PERMISSIONS, can, type Permission } from '@shared/permissions';
 import {
@@ -145,15 +145,39 @@ describe('student self-registration contract', () => {
     expect(ROLES.filter((role) => can(role, 'signups.decide'))).toEqual(['admin']);
   });
 
-  it('signup.submit takes a name and a registration number, trimmed, and nothing else', () => {
-    expect(submit.parse({ fullName: '  Ada Obi ', regNo: ' DA/100 ' })).toEqual({ fullName: 'Ada Obi', regNo: 'DA/100' });
-    for (const extra of [{ email: 'a@b.co' }, { role: 'admin' }, { status: 'approved' }, { uid: 'someone' }, { regNoInUse: false }]) {
+  it('signup.submit takes a name, a role (student by default) and the number for that role, trimmed, and nothing else', () => {
+    expect(submit.parse({ fullName: '  Ada Obi ', regNo: ' DA/100 ' })).toEqual({ fullName: 'Ada Obi', role: 'student', regNo: 'DA/100' });
+    for (const extra of [{ email: 'a@b.co' }, { role: 'admin' }, { status: 'approved' }, { uid: 'someone' }, { regNoInUse: false }, { owner: true }]) {
       expect(submit.safeParse({ fullName: 'Ada Obi', regNo: 'DA/100', ...extra }).success).toBe(false);
     }
     expect(submit.safeParse({ fullName: '   ', regNo: 'DA/100' }).success).toBe(false);
     expect(submit.safeParse({ fullName: 'Ada Obi', regNo: '' }).success).toBe(false);
     expect(submit.safeParse({ fullName: 'Ada Obi', regNo: 'x'.repeat(41) }).success).toBe(false);
     expect(submit.safeParse({ fullName: 'Ada Obi' }).success).toBe(false);
+  });
+
+  it('signup.submit needs a registration number from a student and a staff number from staff', () => {
+    expect(submit.parse({ fullName: 'Ada Obi', role: 'lecturer', staffNo: ' ST/9 ' })).toEqual({ fullName: 'Ada Obi', role: 'lecturer', staffNo: 'ST/9' });
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'exam_officer', staffNo: 'ST/9', regNo: null }).success).toBe(true);
+    // The wrong number for the role does not count.
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'lecturer', regNo: 'DA/100' }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'exam_officer' }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'lecturer', staffNo: '' }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'lecturer', staffNo: null }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'lecturer', staffNo: 'x'.repeat(41) }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'student', staffNo: 'ST/9' }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', role: 'student', regNo: null, staffNo: 'ST/9' }).success).toBe(false);
+  });
+
+  it('signups.decide may grant a different self-registration role, never administrator; ownership transfer needs a reason', () => {
+    expect(decide.safeParse({ ...approval, role: 'lecturer', programmeId: null, level: null, departmentId: null }).success).toBe(true);
+    expect(decide.safeParse({ ...approval, role: null }).success).toBe(true);
+    expect(decide.safeParse({ ...approval, role: 'admin' }).success).toBe(false);
+    const transfer = ACTIONS['users.transferOwnership'];
+    expect(transfer.permission).toBe('users.manage');
+    expect(transfer.input.safeParse({ uid: 'uid_2', reason: 'Handing over.' }).success).toBe(true);
+    expect(transfer.input.safeParse({ uid: 'uid_2', reason: 'no' }).success).toBe(false);
+    expect(transfer.input.safeParse({ uid: 'uid_2', reason: 'Handing over.', owner: true }).success).toBe(false);
   });
 
   it('signups.decide accepts an approval with a placement and a rejection without one', () => {
@@ -202,13 +226,20 @@ describe('sign-up form', () => {
     expect(errorPaths({ ...form, regNo: 'x'.repeat(41) })).toEqual(['regNo']);
   });
 
-  it('has no role field: an extra key is dropped, never passed on', () => {
-    expect(signUpSchema.parse({ ...form, role: 'admin' })).not.toHaveProperty('role');
-    expect(Object.keys(registrationSchema.parse({ fullName: 'Ada Obi', regNo: 'DA/100', role: 'admin', status: 'approved' }))).toEqual(['fullName', 'regNo']);
+  it('offers the self-registration roles only, and asks staff for a staff number instead', () => {
+    expect(signUpSchema.parse(form)).toMatchObject({ role: 'student' });
+    expect(errorPaths({ ...form, role: 'admin' })).toEqual(['role']);
+    expect(errorPaths({ ...form, role: 'lecturer' })).toEqual(['staffNo']); // the registration number does not stand in
+    expect(errorPaths({ ...form, role: 'exam_officer', regNo: '', staffNo: ' ST/9 ' })).toEqual([]);
+    expect(errorPaths({ ...form, regNo: '' })).toEqual(['regNo']);
+    expect(Object.keys(registrationSchema.parse({ fullName: 'Ada Obi', regNo: 'DA/100', status: 'approved', owner: true })).sort()).toEqual(['fullName', 'regNo', 'role', 'staffNo']);
   });
 
   it('what the onboarding form accepts, the server accepts', () => {
-    const values = registrationSchema.parse({ fullName: ' Ada Obi ', regNo: ' DA/100 ' });
-    expect(ACTIONS['signup.submit'].input.safeParse(values).success).toBe(true);
+    const submit = ACTIONS['signup.submit'].input;
+    const student = signupInput(registrationSchema.parse({ fullName: ' Ada Obi ', regNo: ' DA/100 ', staffNo: 'left over' }));
+    expect(submit.parse(student)).toEqual({ fullName: 'Ada Obi', role: 'student', regNo: 'DA/100' });
+    const staff = signupInput(registrationSchema.parse({ fullName: 'Ada Obi', role: 'lecturer', regNo: 'left over', staffNo: ' ST/9 ' }));
+    expect(submit.parse(staff)).toEqual({ fullName: 'Ada Obi', role: 'lecturer', staffNo: 'ST/9' });
   });
 });

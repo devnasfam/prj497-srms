@@ -5,7 +5,7 @@ import { Alert, Button, ConfirmDialog } from '@/ui';
 import { CopyLink } from './CopyLink';
 
 /** Setup link and suspend / reactivate for one account (staff or student). */
-export function AccountControls({ uid, name, status, onChanged }: { uid: string; name: string; status: AccountStatus; onChanged: () => void }) {
+export function AccountControls({ uid, name, status, canSetStatus = true, onChanged }: { uid: string; name: string; status: AccountStatus; canSetStatus?: boolean; onChanged: () => void }) {
   const setupLink = useAction('users.setupLink');
   const setStatus = useAction('users.setStatus', { successMessage: 'Account status changed.' });
   const [link, setLink] = useState<string>();
@@ -21,9 +21,11 @@ export function AccountControls({ uid, name, status, onChanged }: { uid: string;
     <div className="grid gap-3">
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" loading={setupLink.pending} onClick={() => void makeLink()}>New setup link</Button>
-        <Button variant={next === 'suspended' ? 'danger' : 'secondary'} size="sm" onClick={() => setConfirming(true)}>
-          {next === 'suspended' ? 'Suspend account' : 'Reactivate account'}
-        </Button>
+        {canSetStatus && (
+          <Button variant={next === 'suspended' ? 'danger' : 'secondary'} size="sm" onClick={() => setConfirming(true)}>
+            {next === 'suspended' ? 'Suspend account' : 'Reactivate account'}
+          </Button>
+        )}
       </div>
       {link && (
         <Alert tone="info" title="One-time setup link">

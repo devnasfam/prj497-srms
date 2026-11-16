@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch, type UseFormRegister } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FirebaseError } from 'firebase/app';
 import { createUserWithEmailAndPassword, sendEmailVerification, updateProfile } from 'firebase/auth';
@@ -9,7 +9,8 @@ import { Alert, Button, Field, Input } from '@/ui';
 import { AuthLayout, authLink } from './AuthLayout';
 import { authErrorMessage, PASSWORD_HINT } from './firebase-errors';
 import { PasswordInput } from './PasswordInput';
-import { signUpSchema, type SignUpValues } from './schemas';
+import { IdentityFields } from './IdentityFields';
+import { signUpSchema, type RegistrationFields, type SignUpFields, type SignUpValues } from './schemas';
 import { markVerificationSent, saveDraft } from './signupDraft';
 
 /**
@@ -18,15 +19,19 @@ import { markVerificationSent, saveDraft } from './signupDraft';
  * RedirectIfSignedIn (which wraps this route) sends the new account at once.
  */
 export default function SignUp() {
-  const { register, handleSubmit, formState } = useForm<SignUpValues>({ resolver: zodResolver(signUpSchema) });
+  const { register, handleSubmit, formState, control } = useForm<SignUpFields, unknown, SignUpValues>({
+    resolver: zodResolver(signUpSchema),
+    defaultValues: { role: 'student', regNo: '', staffNo: '' },
+  });
+  const role = useWatch({ control, name: 'role' }) ?? 'student';
   const [error, setError] = useState<string | null>(null);
   const [emailTaken, setEmailTaken] = useState(false);
   const { errors, isSubmitting } = formState;
 
-  const submit = handleSubmit(async ({ fullName, email, regNo, password }) => {
+  const submit = handleSubmit(async ({ fullName, email, role: chosen, regNo, staffNo, password }) => {
     setError(null);
     setEmailTaken(false);
-    saveDraft({ fullName, regNo });
+    saveDraft({ fullName, role: chosen, regNo, staffNo });
     try {
       const { user } = await createUserWithEmailAndPassword(auth, email, password);
       // The page is already on its way to /onboarding; these finish in the background.
@@ -43,8 +48,8 @@ export default function SignUp() {
 
   return (
     <AuthLayout
-      title="Create student account"
-      intro="For students who are not yet on the institution's record. Your registration is confirmed by the institution before you can see results."
+      title="Create an account"
+      intro="For students, lecturers and examination officers who are not yet on the institution's record. An administrator confirms your access before you can use the portal."
       footer={<>Already have an account? <Link to="/sign-in" className={authLink}>Sign in</Link></>}
     >
       <form onSubmit={submit} noValidate className="space-y-4">
@@ -55,14 +60,12 @@ export default function SignUp() {
           </Alert>
         )}
         {error && <Alert tone="danger">{error}</Alert>}
-        <Field label="Full name" error={errors.fullName?.message} hint="As it appears on your admission documents.">
+        <IdentityFields role={role} register={register as unknown as UseFormRegister<RegistrationFields>} errors={errors} />
+        <Field label="Full name" error={errors.fullName?.message} hint={role === 'student' ? 'As it appears on your admission documents.' : 'As it appears on your staff record.'}>
           <Input autoComplete="name" {...register('fullName')} />
         </Field>
         <Field label="Email" error={errors.email?.message} hint="We send a verification link to this address.">
           <Input type="email" autoComplete="email" inputMode="email" {...register('email')} />
-        </Field>
-        <Field label="Registration number" error={errors.regNo?.message}>
-          <Input autoComplete="off" autoCapitalize="characters" className="num" {...register('regNo')} />
         </Field>
         <Field label="Password" error={errors.password?.message} hint={PASSWORD_HINT}>
           <PasswordInput autoComplete="new-password" {...register('password')} />

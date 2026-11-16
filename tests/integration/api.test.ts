@@ -70,9 +70,9 @@ beforeAll(async () => {
   await fetch(`http://${FIRESTORE_HOST}/emulator/v1/projects/${projectId()}/databases/(default)/documents`, { method: 'DELETE' });
   await fetch(`http://${AUTH_HOST}/emulator/v1/projects/${projectId()}/accounts`, { method: 'DELETE' });
 
-  // The first administrator exists before the API does (scripts/bootstrap-admin.ts in real use).
+  // The first administrator exists before the API does (scripts/bootstrap-admin.ts in real use), and is the master administrator.
   const { uid } = await auth().createUser({ email: 'admin@test.example', password: PASSWORD });
-  const admin: UserDoc = { uid, fullName: 'Test Admin', email: 'admin@test.example', role: 'admin', status: 'active', studentId: null, staffNo: null, departmentId: null, phone: null, createdAt: 1, updatedAt: 1 };
+  const admin: UserDoc = { uid, fullName: 'Test Admin', email: 'admin@test.example', role: 'admin', owner: true, status: 'active', studentId: null, staffNo: null, departmentId: null, phone: null, createdAt: 1, updatedAt: 1 };
   await db().doc(`users/${uid}`).set(admin);
   tokens.admin = await signIn(admin.email);
 }, 60_000);
@@ -380,5 +380,195 @@ describe('student self-registration', () => {
     await refused(token, 'results.publish', { offeringId: A }, 'forbidden', 403);
     await refused(token, 'signups.decide', { uid: people.twin.uid, approve: true, ...placement, comment: '' }, 'forbidden', 403);
     expect((await db().doc(`users/${people.twin.uid}`).get()).exists).toBe(false);
+  });
+});
+
+describe('staff self-registration', () => {
+  const signup = async (uid: string) => (await db().doc(`signups/${uid}`).get()).data() as SignupDoc | undefined;
+  const user = async (uid: string) => (await db().doc(`users/${uid}`).get()).data() as UserDoc | undefined;
+  const none = { departmentId: null, programmeId: null, level: null };
+  const people = { lecturer: { uid: '', token: '' }, officer: { uid: '', token: '' }, numberless: { uid: '', token: '' }, clash: { uid: '', token: '' } };
+
+  beforeAll(async () => {
+    people.lecturer = await applicant('new-lecturer@test.example', true);
+    people.officer = await applicant('new-officer@test.example', true);
+    people.numberless = await applicant('numberless@test.example', true);
+    people.clash = await applicant('clash@test.example', true);
+  });
+
+  it('a staff request needs a staff number, and is stored pending with the requested role', async () => {
+    const { uid, token } = people.lecturer;
+    await refused(token, 'signup.submit', { fullName: 'New Lecturer', role: 'lecturer' }, 'invalid_input', 400);
+    await refused(token, 'signup.submit', { fullName: 'New Lecturer', role: 'lecturer', regNo: 'DA/001' }, 'invalid_input', 400);
+    await refused(token, 'signup.submit', { fullName: 'New Lecturer', role: 'admin', staffNo: 'ST/77' }, 'invalid_input', 400);
+    expect(await signup(uid)).toBeUndefined();
+
+    expect(await ok(token, 'signup.submit', { fullName: ' New Lecturer ', role: 'lecturer', staffNo: ' ST/77 ' })).toEqual({});
+    expect(await signup(uid)).toMatchObject({ uid, fullName: 'New Lecturer', email: 'new-lecturer@test.example', requestedRole: 'lecturer', regNo: '', staffNo: 'ST/77', status: 'pending', regNoInUse: false });
+    expect(await user(uid)).toBeUndefined();
+    // Pending: still nothing but signup.submit.
+    await refused(token, 'profile.update', { phone: '0800' }, 'forbidden', 403);
+  });
+
+  it('approval as a lecturer creates the account and no student record; the account is a lecturer and nothing more', async () => {
+    const { uid, token } = people.lecturer;
+    const base = { uid, approve: true, comment: '' };
+    await refused(tokens.lecturer, 'signups.decide', { ...base, ...none }, 'forbidden', 403);
+    await refused(tokens.admin, 'signups.decide', { ...base, ...none, departmentId: 'no-such-department' }, 'not_found', 404);
+    await refused(tokens.admin, 'signups.decide', { ...base, ...none, role: 'admin' }, 'invalid_input', 400);
+    // Granting student to a request with no registration number is refused.
+    await refused(tokens.admin, 'signups.decide', { ...base, role: 'student', departmentId: 'csc', programmeId: 'bsc-csc', level: 100 }, 'invalid_input', 400);
+    expect(await signup(uid)).toMatchObject({ status: 'pending' });
+
+    expect(await ok(tokens.admin, 'signups.decide', { ...base, ...none, departmentId: 'csc' })).toEqual({ studentId: null });
+    const created = (await user(uid)) as UserDoc;
+    expect(created).toMatchObject({ uid, fullName: 'New Lecturer', email: 'new-lecturer@test.example', role: 'lecturer', status: 'active', staffNo: 'ST/77', departmentId: 'csc', studentId: null });
+    expect(created.owner).toBeUndefined();
+    const byHand = (await user((await auth().getUserByEmail('lecturer@test.example')).uid)) as UserDoc;
+    expect(Object.keys(created).sort()).toEqual(Object.keys(byHand).sort()); // the same shape users.create builds
+    expect((await db().collection('students').where('userUid', '==', uid).get()).empty).toBe(true);
+    expect(await signup(uid)).toMatchObject({ status: 'approved', decidedByName: 'Test Admin' });
+    const audit = (await db().collection('auditLogs').where('targetId', '==', uid).where('action', '==', 'signups.decide').get()).docs.map((d) => d.data());
+    expect(audit).toMatchObject([{ summary: 'Approved the registration request of New Lecturer (ST/77) as Lecturer.', after: { role: 'lecturer', staffNo: 'ST/77' } }]);
+
+    // The same token is now a lecturer: a lecturer's action gets past the role check (it fails on the offering, not the role)...
+    await ok(token, 'profile.update', { phone: '0802' });
+    const entry = await post(token, 'results.saveDraft', { offeringId: A, rows: [{ studentId: S1, ca: 10, exam: 10, remark: 'none' }] });
+    expect(entry.body.ok).toBe(false);
+    if (!entry.body.ok) expect(entry.body.error.message).not.toBe('Your role does not allow this action.');
+    // ...and an administrator's action does not.
+    for (const [action, input] of [
+      ['users.create', { fullName: 'X', email: 'x1@test.example', role: 'lecturer', staffNo: 'X1', departmentId: null }],
+      ['users.setRole', { uid, role: 'admin', reason: '' }],
+      ['signups.decide', { uid: people.officer.uid, approve: true, ...none, comment: '' }],
+      ['results.publish', { offeringId: A }],
+    ] as const) {
+      expect((await refused(token, action, input, 'forbidden', 403)).message).toBe('Your role does not allow this action.');
+    }
+    await refused(tokens.admin, 'signups.decide', { ...base, ...none }, 'conflict', 409);
+  });
+
+  it('the administrator can grant a different role than the one requested, and the audit says which', async () => {
+    const { uid, token } = people.officer;
+    await ok(token, 'signup.submit', { fullName: 'New Officer', role: 'exam_officer', staffNo: 'ST/78' });
+    expect(await signup(uid)).toMatchObject({ requestedRole: 'exam_officer', staffNo: 'ST/78' });
+    expect(await ok(tokens.admin, 'signups.decide', { uid, approve: true, role: 'lecturer', ...none, comment: 'Teaches, does not examine.' })).toEqual({ studentId: null });
+    expect(await user(uid)).toMatchObject({ role: 'lecturer', staffNo: 'ST/78', departmentId: null, studentId: null });
+    expect(await signup(uid)).toMatchObject({ status: 'approved', requestedRole: 'exam_officer' });
+    const audit = (await db().collection('auditLogs').where('targetId', '==', uid).where('action', '==', 'signups.decide').get()).docs.map((d) => d.data());
+    expect(audit).toMatchObject([{ summary: 'Approved the registration request of New Officer (ST/78) as Lecturer.', reason: 'Teaches, does not examine.' }]);
+    await refused(token, 'results.startReview', { offeringId: A }, 'forbidden', 403); // an examination officer's action
+  });
+
+  it('refuses to grant a staff role to a request with no staff number, or with one already in use', async () => {
+    await ok(people.numberless.token, 'signup.submit', { fullName: 'No Number', regNo: 'DA/300' });
+    const error = await refused(tokens.admin, 'signups.decide', { uid: people.numberless.uid, approve: true, role: 'lecturer', ...none, comment: '' }, 'invalid_input', 400);
+    expect(error.message).toMatch(/no staff number/);
+    expect(await signup(people.numberless.uid)).toMatchObject({ status: 'pending', requestedRole: 'student' });
+    expect(await user(people.numberless.uid)).toBeUndefined();
+
+    await ok(people.clash.token, 'signup.submit', { fullName: 'Clash', role: 'lecturer', staffNo: 'L1' }); // Test lecturer's number
+    await refused(tokens.admin, 'signups.decide', { uid: people.clash.uid, approve: true, ...none, comment: '' }, 'conflict', 409);
+    expect(await user(people.clash.uid)).toBeUndefined();
+    // A staff request never counts against a registration number.
+    expect(await signup(people.clash.uid)).toMatchObject({ status: 'pending', regNoInUse: false });
+  });
+});
+
+describe('master administrator', () => {
+  const user = async (uid: string) => (await db().doc(`users/${uid}`).get()).data() as UserDoc;
+  const uids = { owner: '', second: '', third: '', lecturer: '' };
+  let second = '';
+
+  beforeAll(async () => {
+    uids.owner = (await auth().getUserByEmail('admin@test.example')).uid;
+    uids.lecturer = (await auth().getUserByEmail('lecturer@test.example')).uid;
+    // Only the owner can make administrators.
+    for (const [key, staffNo] of [['second', 'A2'], ['third', 'A3']] as const) {
+      const email = `${key}-admin@test.example`;
+      const created = await ok<{ uid: string }>(tokens.admin, 'users.create', { fullName: `Admin ${key}`, email, role: 'admin', staffNo, departmentId: null });
+      await auth().updateUser(created.uid, { password: PASSWORD });
+      uids[key] = created.uid;
+    }
+    second = await signIn('second-admin@test.example');
+  });
+
+  it('an ordinary administrator keeps every other power but none over administrators', async () => {
+    expect((await user(uids.second)).owner).toBeUndefined();
+    const forbiddenFor = async (action: ActionName, input: unknown) => {
+      const error = await refused(second, action, input, 'forbidden', 403);
+      expect(error.message).not.toBe('Your role does not allow this action.'); // refused as a non-owner, not as a non-admin
+    };
+    await forbiddenFor('users.create', { fullName: 'Fourth', email: 'fourth-admin@test.example', role: 'admin', staffNo: 'A4', departmentId: null });
+    await expect(auth().getUserByEmail('fourth-admin@test.example')).rejects.toThrow(); // no Auth account left behind
+    await forbiddenFor('users.setRole', { uid: uids.lecturer, role: 'admin', reason: 'Promote.' });
+    await forbiddenFor('users.setRole', { uid: uids.third, role: 'lecturer', reason: 'Demote.' });
+    await forbiddenFor('users.setStatus', { uid: uids.third, status: 'suspended', reason: 'Test.' });
+    await forbiddenFor('users.setStatus', { uid: uids.third, status: 'deactivated', reason: 'Test.' });
+    await forbiddenFor('users.transferOwnership', { uid: uids.third, reason: 'Taking over.' });
+    expect(await user(uids.lecturer)).toMatchObject({ role: 'lecturer' });
+    expect(await user(uids.third)).toMatchObject({ role: 'admin', status: 'active' });
+
+    // Staff who are not administrators are still theirs to manage.
+    const made = await ok<{ uid: string }>(second, 'users.create', { fullName: 'Made By Second', email: 'made@test.example', role: 'lecturer', staffNo: 'M1', departmentId: null });
+    await ok(second, 'users.setRole', { uid: made.uid, role: 'exam_officer', reason: 'Moved.' });
+    await ok(second, 'users.setStatus', { uid: made.uid, status: 'suspended', reason: 'Test.' });
+    await ok(second, 'users.setStatus', { uid: made.uid, status: 'active', reason: 'Test.' });
+    expect(await user(made.uid)).toMatchObject({ role: 'exam_officer', status: 'active' });
+  });
+
+  it('nobody can suspend, deactivate or change the role of the owner', async () => {
+    for (const token of [second, tokens.admin]) {
+      await refused(token, 'users.setStatus', { uid: uids.owner, status: 'suspended', reason: 'Test.' }, 'forbidden', 403);
+      await refused(token, 'users.setStatus', { uid: uids.owner, status: 'deactivated', reason: 'Test.' }, 'forbidden', 403);
+      await refused(token, 'users.setRole', { uid: uids.owner, role: 'lecturer', reason: 'Test.' }, 'forbidden', 403);
+    }
+    await refused(tokens.lecturer, 'users.setStatus', { uid: uids.owner, status: 'suspended', reason: 'Test.' }, 'forbidden', 403);
+    expect(await user(uids.owner)).toMatchObject({ role: 'admin', status: 'active', owner: true });
+    expect((await auth().getUser(uids.owner)).disabled).toBe(false);
+  });
+
+  it('the owner can promote, demote, suspend and reactivate administrators', async () => {
+    await ok(tokens.admin, 'users.setRole', { uid: uids.lecturer, role: 'admin', reason: 'Promote.' });
+    expect(await user(uids.lecturer)).toMatchObject({ role: 'admin' });
+    await ok(tokens.admin, 'users.setRole', { uid: uids.lecturer, role: 'lecturer', reason: 'Back.' });
+    expect(await user(uids.lecturer)).toMatchObject({ role: 'lecturer' });
+    await ok(tokens.admin, 'users.setStatus', { uid: uids.third, status: 'suspended', reason: 'Test.' });
+    expect(await user(uids.third)).toMatchObject({ status: 'suspended' });
+    // Reactivating an administrator is the owner's too.
+    await refused(second, 'users.setStatus', { uid: uids.third, status: 'active', reason: 'Test.' }, 'forbidden', 403);
+    await ok(tokens.admin, 'users.setStatus', { uid: uids.third, status: 'active', reason: 'Test.' });
+    expect(await user(uids.third)).toMatchObject({ role: 'admin', status: 'active' });
+  });
+
+  it('transferOwnership moves the flag to another active administrator, and the old owner loses the owner powers', async () => {
+    await refused(tokens.admin, 'users.transferOwnership', { uid: uids.owner, reason: 'To myself.' }, 'conflict', 409);
+    await refused(tokens.admin, 'users.transferOwnership', { uid: uids.lecturer, reason: 'Not an admin.' }, 'conflict', 409);
+    await refused(tokens.admin, 'users.transferOwnership', { uid: 'no-such-user', reason: 'Nobody there.' }, 'not_found', 404);
+    await refused(tokens.admin, 'users.transferOwnership', { uid: uids.second, reason: 'no' }, 'invalid_input', 400);
+    await refused(tokens.lecturer, 'users.transferOwnership', { uid: uids.second, reason: 'Not mine to give.' }, 'forbidden', 403);
+    expect(await user(uids.owner)).toMatchObject({ owner: true });
+
+    expect(await ok(tokens.admin, 'users.transferOwnership', { uid: uids.second, reason: 'Handing over.' })).toEqual({});
+    expect(await user(uids.owner)).toMatchObject({ role: 'admin', status: 'active', owner: false });
+    expect(await user(uids.second)).toMatchObject({ role: 'admin', status: 'active', owner: true });
+    expect((await db().collection('users').where('owner', '==', true).get()).docs.map((d) => d.id)).toEqual([uids.second]);
+    const audit = (await db().collection('auditLogs').where('action', '==', 'users.transferOwnership').get()).docs.map((d) => d.data());
+    expect(audit).toMatchObject([{ scope: 'accounts', targetId: uids.second, reason: 'Handing over.', actorUid: uids.owner, before: { owner: uids.owner }, after: { owner: uids.second } }]);
+
+    // The old owner is an ordinary administrator now, on the same token.
+    await refused(tokens.admin, 'users.create', { fullName: 'Fifth', email: 'fifth-admin@test.example', role: 'admin', staffNo: 'A5', departmentId: null }, 'forbidden', 403);
+    await refused(tokens.admin, 'users.setRole', { uid: uids.lecturer, role: 'admin', reason: 'Promote.' }, 'forbidden', 403);
+    await refused(tokens.admin, 'users.setStatus', { uid: uids.third, status: 'suspended', reason: 'Test.' }, 'forbidden', 403);
+    await refused(tokens.admin, 'users.setStatus', { uid: uids.second, status: 'suspended', reason: 'Test.' }, 'forbidden', 403);
+    await refused(tokens.admin, 'users.transferOwnership', { uid: uids.third, reason: 'Take it back.' }, 'forbidden', 403);
+    // The new owner has them, and the old owner can now be demoted like any administrator.
+    await ok(second, 'users.setStatus', { uid: uids.third, status: 'suspended', reason: 'Test.' });
+    await ok(second, 'users.setStatus', { uid: uids.third, status: 'active', reason: 'Test.' });
+
+    // Handed back, so the file ends as it began.
+    await ok(second, 'users.transferOwnership', { uid: uids.owner, reason: 'Handing back.' });
+    expect(await user(uids.owner)).toMatchObject({ owner: true });
+    expect(await user(uids.second)).toMatchObject({ owner: false });
   });
 });

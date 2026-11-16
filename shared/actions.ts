@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { REMARKS } from './grading';
-import { ACCOUNT_STATUSES, ENROLLMENT_STATUSES, PERIOD_STATUSES, STAFF_ROLES, MAX_CLASS_SIZE } from './models';
+import { ACCOUNT_STATUSES, ENROLLMENT_STATUSES, PERIOD_STATUSES, STAFF_ROLES, SIGNUP_ROLES, MAX_CLASS_SIZE } from './models';
 import type { Permission } from './permissions';
 
 const text = (max = 120) => z.string().trim().min(1).max(max);
@@ -40,6 +40,8 @@ export const ACTIONS = {
     input: z.strictObject({ fullName: text(), email, role: z.enum(STAFF_ROLES), staffNo: text(40), departmentId: id.nullable() }),
   },
   'users.setStatus': { permission: 'users.manage', input: z.strictObject({ uid: id, status: z.enum(ACCOUNT_STATUSES), reason: comment }) },
+  /** Owner only. Makes another active administrator the master administrator; the caller stays an administrator. */
+  'users.transferOwnership': { permission: 'users.manage', input: z.strictObject({ uid: id, reason: comment.min(5) }) },
   'users.setRole': { permission: 'users.manage', input: z.strictObject({ uid: id, role: z.enum(STAFF_ROLES), reason: comment }) },
   /** Returns a one-time link the account owner (staff or student) uses to set a password. */
   'users.setupLink': { permission: 'users.manage', input: z.strictObject({ uid: id }) },
@@ -59,11 +61,17 @@ export const ACTIONS = {
    * Creates or replaces the caller's own pending signup. The response never says whether the
    * registration number matches a record.
    */
-  'signup.submit': { permission: null, input: z.strictObject({ fullName: text(), regNo: text(40) }) },
+  'signup.submit': {
+    permission: null,
+    input: z
+      .strictObject({ fullName: text(), role: z.enum(SIGNUP_ROLES).default('student'), regNo: text(40).nullable().optional(), staffNo: text(40).nullable().optional() })
+      .refine((v) => (v.role === 'student' ? Boolean(v.regNo) : Boolean(v.staffNo)), { message: 'Give your registration number (students) or staff number (staff).' }),
+  },
   /** Approve creates the student record and the users document for that uid. Refused if the registration number already has a record. */
   'signups.decide': {
     permission: 'signups.decide',
-    input: z.strictObject({ uid: id, approve: z.boolean(), departmentId: id.nullable(), programmeId: id.nullable(), level: level.nullable(), comment }),
+    /** `role` lets the administrator grant a different role than the one requested; it can never be admin. Staff approval needs no programme or level. */
+    input: z.strictObject({ uid: id, approve: z.boolean(), role: z.enum(SIGNUP_ROLES).nullable().optional(), departmentId: id.nullable(), programmeId: id.nullable(), level: level.nullable(), comment }),
   },
 
   // Academic structure

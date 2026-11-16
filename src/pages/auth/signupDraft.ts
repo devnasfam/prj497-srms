@@ -1,10 +1,14 @@
 /** What the sign-up form hands to onboarding. Kept for the tab only; never a password. */
+import { SIGNUP_ROLES, type SignupRole } from '@shared/models';
+
 const DRAFT = 'srms.signup.draft';
 const SENT = 'srms.signup.verifySentAt';
 
 export interface SignupDraft {
   fullName: string;
+  role: SignupRole;
   regNo: string;
+  staffNo: string;
 }
 
 function read(key: string): string | null {
@@ -26,7 +30,9 @@ function write(key: string, value: string | null): void {
 export function loadDraft(): SignupDraft | null {
   try {
     const value = JSON.parse(read(DRAFT) ?? 'null') as Partial<SignupDraft> | null;
-    return value && typeof value.fullName === 'string' && typeof value.regNo === 'string' ? { fullName: value.fullName, regNo: value.regNo } : null;
+    if (!value || typeof value.fullName !== 'string') return null;
+    const role = SIGNUP_ROLES.find((option) => option === value.role) ?? 'student';
+    return { fullName: value.fullName, role, regNo: typeof value.regNo === 'string' ? value.regNo : '', staffNo: typeof value.staffNo === 'string' ? value.staffNo : '' };
   } catch {
     return null;
   }

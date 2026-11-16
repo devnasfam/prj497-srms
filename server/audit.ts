@@ -8,6 +8,7 @@ export const AUDIT_SCOPE: Record<ActionName, AuditScope> = {
   'users.create': 'accounts',
   'users.setStatus': 'accounts',
   'users.setRole': 'accounts',
+  'users.transferOwnership': 'accounts',
   'users.setupLink': 'accounts',
   'profile.update': 'accounts',
   'students.create': 'accounts',

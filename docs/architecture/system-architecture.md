@@ -181,3 +181,25 @@ difference is who typed the details, and an administrator still decides.
   (`status`, `createdAt` desc). Tests: `tests/unit` (schemas), `tests/rules`
   ("self-registration requests"), `tests/integration` ("student
   self-registration"), and `node tests/e2e/signup-flow.mjs` against the running app.
+
+## Staff registration and the master administrator
+
+**Staff self-registration.** Lecturers and examination officers register the same way students do: `/sign-up` asks "I am registering as" (Student, Lecturer, Examination officer), the account verifies its email, and `signup.submit` stores `signups/{uid}` with `requestedRole` and either `regNo` (students) or `staffNo` (staff; `regNo` is then `''`). Until an administrator decides, the account has no `users` document and can do nothing else. Administrator is never a choice: `SIGNUP_ROLES` does not contain it, in the form or in the schema.
+
+`signups.decide` grants `input.role ?? signup.requestedRole ?? 'student'`, so the administrator can grant a different role than the one requested.
+
+| Granted role | Needs | Creates (one transaction) |
+|---|---|---|
+| Student | department, programme, level; a registration number on the request | `students/{id}` and `users/{uid}` |
+| Lecturer, Examination Officer | a staff number on the request, not already in use; department optional | `users/{uid}` only (`studentId: null`) |
+
+A request without the number its granted role needs is refused with `invalid_input`. The audit summary names the granted role. `regNoInUse` is computed for student requests only.
+
+**Master administrator.** Exactly one `users` document has `owner: true`. It is an ordinary field: Firestore rules do not read it, the server does (`server/handlers/accounts.ts`, re-read inside the transaction so a transfer takes effect at once).
+
+- Only the owner may create an administrator (`users.create`), change a role to or from administrator (`users.setRole`), or suspend, deactivate or reactivate an administrator (`users.setStatus`). Anyone else gets `forbidden`.
+- Nobody, the owner included, can suspend, deactivate or change the role of the owner. The master role must be transferred first.
+- `users.transferOwnership` (owner only; the target is another active administrator) clears the flag on the caller and sets it on the target in one transaction, and is audited. The former owner stays an administrator.
+- Ordinary administrators keep everything else: students, lecturers, examination officers, registration requests, academic structure, publication.
+
+The owner is set by `scripts/bootstrap-admin.ts` (the account it creates is the owner; it refuses when one exists unless `--force`, which moves the role), by `scripts/seed.ts` (the demo `admin@`), or on an existing deployment with `npx tsx scripts/set-owner.ts <email>` (an existing active administrator; clears any other owner). A deployment with no owner has no one who can manage administrators until that script is run.

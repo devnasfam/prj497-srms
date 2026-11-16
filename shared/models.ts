@@ -20,6 +20,10 @@ export const ROLE_LABEL: Record<Role, string> = {
   student: 'Student',
 };
 
+/** Roles a person may request when registering themselves. Administrator is never one of them. */
+export const SIGNUP_ROLES = ['student', 'lecturer', 'exam_officer'] as const;
+export type SignupRole = (typeof SIGNUP_ROLES)[number];
+
 export const ACCOUNT_STATUSES = ['active', 'suspended', 'deactivated'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
@@ -69,6 +73,8 @@ export interface UserDoc {
   fullName: string;
   email: string;
   role: Role;
+  /** The master administrator. Only this account may grant, remove or suspend administrators. Exactly one exists. */
+  owner?: boolean;
   status: AccountStatus;
   /** students/{id} for a student account. */
   studentId: string | null;
@@ -410,7 +416,12 @@ export interface SignupDoc {
   fullName: string;
   /** The verified email from the ID token, never from the form. */
   email: string;
+  /** What the applicant asked for. Missing on older documents: treat as 'student'. */
+  requestedRole?: SignupRole;
+  /** Students only; empty string for staff requests. */
   regNo: string;
+  /** Staff requests only. */
+  staffNo?: string | null;
   status: SignupStatus;
   /** Set by the server for the administrator only: a student record or another pending signup already uses this registration number. */
   regNoInUse: boolean;
