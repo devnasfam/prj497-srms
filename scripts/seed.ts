@@ -239,6 +239,8 @@ for (const r of allResults) put('results', r.id, r);
 for (const s of summaries) put('summaries', s.id, s);
 for (const a of audits) put('auditLogs', a.id, a);
 
+// Deterministic uids: remove any earlier copies so a re-run replaces them.
+await auth().deleteUsers(users.map((u) => u.uid));
 const imported = await auth().importUsers(users.map((u) => ({ uid: u.uid, email: u.email, displayName: u.fullName, emailVerified: true })));
 if (imported.failureCount) throw new Error(`Could not create ${imported.failureCount} demo accounts: ${imported.errors[0].error.message}`);
 for (const named of [admin, officer, lecturers[0], users.find((u) => u.email === `student@${DOMAIN}`) as UserDoc]) await auth().updateUser(named.uid, { password });

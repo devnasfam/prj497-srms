@@ -233,7 +233,9 @@ describe('accounts that are not active', () => {
     const db = as('lectSusp');
     await assertFails(db.doc(`offerings/${OFFERING_A}`).get());
     await assertFails(db.collection('results').where('lecturerUids', 'array-contains', 'lectSusp').get());
-    await assertFails(db.doc('users/lectSusp').get());
+    // Its own account record stays readable, so the app can show the suspension.
+    await assertSucceeds(db.doc('users/lectSusp').get());
+    await assertFails(db.doc('users/lect1').get());
     await assertFails(db.doc('settings/institution').get());
   });
 
@@ -246,7 +248,8 @@ describe('accounts that are not active', () => {
 
   it('a signed-in user with no users document is denied everything', async () => {
     const db = as('ghost');
-    await assertFails(db.doc('users/ghost').get());
+    // Reading its own (missing) record is allowed and returns nothing; all else is denied.
+    await assertSucceeds(db.doc('users/ghost').get());
     await assertFails(db.doc('settings/institution').get());
     await assertFails(db.collection('courses').get());
     await assertFails(db.collection('results').where('studentUid', '==', 'ghost').where('published', '==', true).get());

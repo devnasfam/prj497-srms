@@ -1,0 +1,24 @@
+/* Printing a report: only the report sheet reaches the paper. */
+@media print {
+  body:has(.report-print) aside,
+  body:has(.report-print) header,
+  body:has(.report-print) .report-controls {
+    display: none !important;
+  }
+  body:has(.report-print) main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  body:has(.report-print) .lg\:pl-64 {
+    padding-left: 0;
+  }
+  .report-print {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .report-print .overflow-x-auto {
+    overflow: visible !important;
+  }
+}

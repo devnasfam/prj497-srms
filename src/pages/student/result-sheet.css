@@ -1,0 +1,13 @@
+@media print {
+  @page { size: A4; margin: 14mm; }
+  aside, header, nav, button, .no-print { display: none !important; }
+  html, body, #root, main { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body * { visibility: hidden; }
+  .result-sheet, .result-sheet * { visibility: visible; }
+  .result-sheet {
+    position: absolute; left: 0; top: 0; width: 100%;
+    margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+  }
+  .result-sheet table { page-break-inside: auto; }
+  .result-sheet tr { page-break-inside: avoid; }
+}

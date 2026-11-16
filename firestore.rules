@@ -90,7 +90,8 @@ service cloud.firestore {
     // The authorization record. Admin: all. Everyone else: their own document
     // only, fetched by id (a list is provable only for an administrator).
     match /users/{uid} {
-      allow get: if isAdmin() || (active() && request.auth.uid == uid);
+      // Own document is readable even when suspended, so the app can say so.
+      allow get: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow list: if isAdmin();
       allow write: if false;
     }

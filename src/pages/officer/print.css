@@ -1,0 +1,23 @@
+/* Officer reports: print the report only, without the dashboard shell. */
+@media print {
+  aside,
+  body header:not(main header),
+  [role='tablist'],
+  .no-print {
+    display: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  div:has(> main) {
+    padding-left: 0 !important;
+    margin-left: 0 !important;
+  }
+  table {
+    font-size: 11px;
+  }
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+}

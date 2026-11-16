@@ -34,7 +34,7 @@ firestore-debug.log
 ui-debug.log
 .vercel
 # Generated
-api/index.js
 test-results/
 playwright-report/
 !.env.development
+.env*
