@@ -1,13 +1,17 @@
 @media print {
-  @page { size: A4; margin: 14mm; }
+  @page { size: A4; margin: 16mm 15mm; }
   aside, header, nav, button, .no-print { display: none !important; }
   html, body, #root, main { height: auto !important; overflow: visible !important; background: #fff !important; }
   body * { visibility: hidden; }
   .result-sheet, .result-sheet * { visibility: visible; }
   .result-sheet {
-    position: absolute; left: 0; top: 0; width: 100%;
-    margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+    position: absolute; left: 0; top: 0; width: 100%; max-width: none !important;
+    margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    font-size: 10.5pt;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
-  .result-sheet table { page-break-inside: auto; }
-  .result-sheet tr { page-break-inside: avoid; }
+  .result-sheet .overflow-x-auto { overflow: visible !important; }
+  .result-sheet table { min-width: 0 !important; page-break-inside: auto; }
+  .result-sheet tr, .result-sheet section, .result-sheet dl { page-break-inside: avoid; break-inside: avoid; }
+  .result-sheet h3 { break-after: avoid; }
 }

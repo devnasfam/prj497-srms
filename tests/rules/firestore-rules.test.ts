@@ -53,6 +53,8 @@ const SEED: Record<string, object> = {
   'summaries/stu-002_2025-2026_1': { studentUid: 'stu2', gpa: 5 },
   'corrections/corA': { lecturerUids: ['lectA'], status: 'pending' },
   'corrections/corB': { lecturerUids: ['lectB'], status: 'pending' },
+  'signups/ghost': { uid: 'ghost', status: 'pending', regNo: 'DA/099', createdAt: 2 },
+  'signups/ghost2': { uid: 'ghost2', status: 'pending', regNo: 'DA/098', createdAt: 1 },
   'auditLogs/logAdmin': { actorUid: 'admin1', scope: 'accounts' },
   'auditLogs/logResults': { actorUid: 'admin1', scope: 'results' },
   'auditLogs/logLectA': { actorUid: 'lectA', scope: 'results' },
@@ -254,6 +256,51 @@ describe('accounts that are not active', () => {
     await assertFails(db.collection('courses').get());
     await assertFails(db.collection('results').where('studentUid', '==', 'ghost').where('published', '==', true).get());
     await assertFails(db.doc('users/ghost').set(user('ghost', 'admin')));
+  });
+});
+
+describe('self-registration requests', () => {
+  it('an account with no users document reads its own request, and one that does not exist yet', async () => {
+    await assertSucceeds(as('ghost').doc('signups/ghost').get());
+    const missing = await assertSucceeds(as('ghost3').doc('signups/ghost3').get());
+    expect(missing.exists).toBe(false);
+  });
+
+  it("cannot read another account's request, signed in or not", async () => {
+    await assertFails(as('ghost').doc('signups/ghost2').get());
+    await assertFails(as('stu1').doc('signups/ghost').get());
+    await assertFails(as('lectA').doc('signups/ghost').get());
+    await assertFails(as('officer1').doc('signups/ghost').get());
+    await assertFails(anon().doc('signups/ghost').get());
+  });
+
+  it('cannot list requests, even filtered to itself', async () => {
+    await assertFails(as('ghost').collection('signups').get());
+    await assertFails(as('ghost').collection('signups').where('uid', '==', 'ghost').get());
+    await assertFails(as('officer1').collection('signups').where('status', '==', 'pending').get());
+  });
+
+  it('cannot write its request or approve itself', async () => {
+    const db = as('ghost');
+    await assertFails(db.doc('signups/ghost').set({ uid: 'ghost', status: 'approved' }));
+    await assertFails(db.doc('signups/ghost').update({ status: 'approved' }));
+    await assertFails(db.doc('signups/ghost').delete());
+    await assertFails(as('ghost3').doc('signups/ghost3').set({ uid: 'ghost3', status: 'pending' }));
+    await assertFails(as('admin1').doc('signups/ghost').update({ status: 'approved' }));
+  });
+
+  it('the administrator gets and lists requests, with the page query', async () => {
+    const db = as('admin1');
+    await assertSucceeds(db.doc('signups/ghost').get());
+    const pending = await assertSucceeds(db.collection('signups').where('status', '==', 'pending').orderBy('createdAt', 'desc').get());
+    expect(pending.docs.map((d) => d.id)).toEqual(['ghost', 'ghost2']);
+  });
+
+  it('nothing in signups was changed by the attempts', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const all = await context.firestore().collection('signups').get();
+      expect(all.docs.map((d) => [d.id, d.data().status])).toEqual([['ghost', 'pending'], ['ghost2', 'pending']]);
+    });
   });
 });
 

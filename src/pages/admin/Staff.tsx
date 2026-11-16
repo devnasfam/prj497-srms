@@ -23,7 +23,7 @@ export default function Staff() {
   const managing = staff.data?.find((user) => user.uid === managingUid);
 
   const columns: Column<UserDoc>[] = [
-    { key: 'name', header: 'Name', cell: (row) => <><span className="block font-medium text-ink">{row.fullName}</span><span className="block text-xs text-ink-muted">{row.email}</span></> },
+    { key: 'name', header: 'Name', cell: (row) => <><span className="block max-w-64 truncate font-medium text-ink">{row.fullName}</span><span className="block max-w-64 truncate text-sm text-ink-muted">{row.email}</span></> },
     { key: 'staffNo', header: 'Staff number', hideBelow: 'sm', cell: (row) => <span className="num">{row.staffNo ?? EMPTY}</span> },
     { key: 'department', header: 'Department', hideBelow: 'md', cell: (row) => nameOf(departments.data, row.departmentId) || EMPTY },
     { key: 'status', header: 'Status', cell: (row) => <AccountStatusBadge status={row.status} /> },
@@ -33,10 +33,10 @@ export default function Staff() {
     <>
       <PageHeader
         title="Staff"
-        description="Administrators, lecturers and examination officers. Select a person to manage their account."
+        description="Select a person to manage their account."
         actions={<Button leftIcon={<UserPlus aria-hidden className="size-4" />} onClick={() => setAdding(true)}>Add staff</Button>}
       />
-      <Tabs tabs={TABS} value={role} onChange={setRole} label="Staff role" />
+      <div className="mb-4"><Tabs tabs={TABS} value={role} onChange={setRole} label="Staff role" /></div>
       {staff.error && <Alert tone="danger" className="mb-4">{staff.error.message}</Alert>}
       <Card padded={false}>
         <DataTable

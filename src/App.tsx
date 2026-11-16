@@ -2,15 +2,18 @@ import { lazy, useEffect, type ComponentType, type LazyExoticComponent } from 'r
 import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { ROLES, type Role } from '@shared/models';
 import { AuthProvider } from '@/auth/AuthProvider';
-import { RedirectIfSignedIn, RequireRole } from '@/auth/guards';
+import { RedirectIfSignedIn, RequireNoProfile, RequireRole } from '@/auth/guards';
 import { setNavigator } from '@/lib/navigate';
 import { DashboardLayout } from '@/shell/DashboardLayout';
 import { ToastProvider } from '@/ui';
 import Activate from '@/pages/auth/Activate';
 import AuthAction from '@/pages/auth/AuthAction';
 import ForgotPassword from '@/pages/auth/ForgotPassword';
+import GetStarted from '@/pages/auth/GetStarted';
 import NotFound from '@/pages/auth/NotFound';
+import Onboarding from '@/pages/auth/Onboarding';
 import SignIn from '@/pages/auth/SignIn';
+import SignUp from '@/pages/auth/SignUp';
 import { SessionExpired, Suspended, Unauthorized } from '@/pages/auth/StatusPages';
 import Landing from '@/pages/public/Landing';
 
@@ -39,6 +42,9 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Landing />} />
             <Route path="/sign-in" element={<RedirectIfSignedIn><SignIn /></RedirectIfSignedIn>} />
+            <Route path="/get-started" element={<RedirectIfSignedIn><GetStarted /></RedirectIfSignedIn>} />
+            <Route path="/sign-up" element={<RedirectIfSignedIn><SignUp /></RedirectIfSignedIn>} />
+            <Route path="/onboarding" element={<RequireNoProfile>{(user) => <Onboarding user={user} />}</RequireNoProfile>} />
             <Route path="/activate" element={<RedirectIfSignedIn><Activate /></RedirectIfSignedIn>} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/auth/action" element={<AuthAction />} />

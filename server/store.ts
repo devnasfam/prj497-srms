@@ -3,7 +3,7 @@ import type { DocumentReference, Transaction } from 'firebase-admin/firestore';
 import {
   COLLECTIONS, SETTINGS_DOC,
   type CorrectionDoc, type CourseDoc, type DepartmentDoc, type InstitutionSettings, type OfferingDoc, type ProgrammeDoc,
-  type RegistrationDoc, type ResultDoc, type SemesterDoc, type SessionDoc, type StudentDoc, type SummaryDoc, type UserDoc,
+  type RegistrationDoc, type ResultDoc, type SemesterDoc, type SessionDoc, type SignupDoc, type StudentDoc, type SummaryDoc, type UserDoc,
 } from '../shared/models';
 import { db } from './admin';
 import { conflict, notFound } from './errors';
@@ -22,6 +22,7 @@ export interface Docs {
   results: ResultDoc;
   corrections: CorrectionDoc;
   summaries: SummaryDoc;
+  signups: SignupDoc;
 }
 export type Kind = keyof Docs;
 

@@ -3,6 +3,7 @@ import NotFound from '@/pages/auth/NotFound';
 import Overview from './Overview';
 import Students from './Students';
 import StudentDetail from './StudentDetail';
+import Signups from './Signups';
 import Staff from './Staff';
 import Academic from './Academic';
 import Offerings from './Offerings';
@@ -20,6 +21,7 @@ export default function AdminRoutes() {
       <Route index element={<Overview />} />
       <Route path="students" element={<Students />} />
       <Route path="students/:id" element={<StudentDetail />} />
+      <Route path="signups" element={<Signups />} />
       <Route path="staff" element={<Staff />} />
       <Route path="academic" element={<Academic />} />
       <Route path="offerings" element={<Offerings />} />

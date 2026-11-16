@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import type { ResultDoc } from '@shared/models';
-import { Alert, Card, CardHeader, DataTable, EmptyState, KpiCard, PageHeader, Select, type Column } from '@/ui';
+import { Alert, Card, CardHeader, DataTable, EmptyState, PageHeader, Select, type Column } from '@/ui';
 import { Bars, ChartCard } from '@/ui/charts';
 import { EMPTY, formatNumber, formatPercent, formatScore } from '@/lib/format';
+import { StatBand } from './StatBand';
 import { courseLabel, periodLabel, remarkText, useMyOfferings, useOfferingResults } from './data';
 
 const columns: Column<ResultDoc>[] = [
@@ -28,12 +29,12 @@ export default function Analytics() {
   return (
     <>
       <PageHeader title="Analytics" description="Class performance for one course at a time." />
-      {offerings.error && <Alert tone="danger" title="Could not load your courses">{offerings.error.message}</Alert>}
+      {offerings.error && <Alert tone="danger" title="Could not load your courses" className="mb-6">{offerings.error.message}</Alert>}
       {!loading && !offerings.error && withStats.length === 0 ? (
         <Card><EmptyState icon={BarChart3} title="No statistics yet" body="Figures appear after you submit the results of a course." /></Card>
       ) : (
         <>
-          <div className="max-w-md">
+          <div className="mb-6 max-w-md">
             <Select
               aria-label="Course"
               value={offering?.id ?? ''}
@@ -41,17 +42,23 @@ export default function Analytics() {
               options={withStats.map((o) => ({ value: o.id, label: `${courseLabel(o)} (${periodLabel(o)})` }))}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <KpiCard label="Enrolled" value={formatNumber(stats?.count)} loading={loading} />
-            <KpiCard label="Completed" value={formatNumber(stats && stats.scored + stats.remarked)} loading={loading} />
-            <KpiCard label="Class average" value={formatScore(stats?.average)} loading={loading} />
-            <KpiCard label="Highest" value={formatScore(stats?.highest)} loading={loading} />
-            <KpiCard label="Lowest" value={formatScore(stats?.lowest)} loading={loading} />
-            <KpiCard label="Pass rate" value={formatPercent(stats?.passRate)} loading={loading} />
-          </div>
+          <StatBand
+            className="mb-6"
+            loading={loading}
+            stats={[
+              { label: 'Enrolled', value: formatNumber(stats?.count) },
+              { label: 'Completed', value: formatNumber(stats && stats.scored + stats.remarked) },
+              { label: 'Class average', value: formatScore(stats?.average) },
+              { label: 'Highest', value: formatScore(stats?.highest) },
+              { label: 'Lowest', value: formatScore(stats?.lowest) },
+              { label: 'Pass rate', value: formatPercent(stats?.passRate) },
+            ]}
+          />
+          <div className="mb-6">
           <ChartCard title="Grade distribution" loading={loading} empty={!stats || stats.scored === 0} emptyTitle="No scored students">
             <Bars data={grades} xKey="grade" series={[{ key: 'students', label: 'Students' }]} label={`Grade distribution for ${offering?.courseCode ?? 'course'}`} />
           </ChartCard>
+          </div>
           <Card padded={false}>
             <CardHeader title="Students needing attention" description="Did not pass, or carry a remark." divided />
             {results.error && <Alert tone="danger" className="m-4">{results.error.message}</Alert>}

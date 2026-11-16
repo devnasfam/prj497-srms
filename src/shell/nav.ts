@@ -1,6 +1,6 @@
 import {
   BookOpen, Building2, ChartColumn, ClipboardCheck, FilePenLine, FileText, GraduationCap, History, LayoutDashboard,
-  LibraryBig, ListChecks, ScrollText, Send, Settings, TrendingUp, UserCog, type LucideIcon,
+  LibraryBig, ListChecks, UserPlus, ScrollText, Send, Settings, TrendingUp, UserCog, type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@shared/models';
 
@@ -26,6 +26,7 @@ export const NAV: Record<Role, NavGroup[]> = {
       label: 'Records',
       items: [
         { label: 'Students', path: '/admin/students', icon: GraduationCap },
+        { label: 'Registration requests', path: '/admin/signups', icon: UserPlus },
         { label: 'Lecturers and staff', path: '/admin/staff', icon: UserCog },
         { label: 'Academic structure', path: '/admin/academic', icon: Building2 },
         { label: 'Course offerings', path: '/admin/offerings', icon: LibraryBig },

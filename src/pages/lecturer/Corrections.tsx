@@ -44,7 +44,7 @@ export default function Corrections() {
   return (
     <>
       <PageHeader title="Corrections" description="Requests to change published results. Scores read CA + Exam = Total." />
-      {corrections.error && <Alert tone="danger" title="Could not load corrections">{corrections.error.message}</Alert>}
+      {corrections.error && <Alert tone="danger" title="Could not load corrections" className="mb-6">{corrections.error.message}</Alert>}
       <Card padded={false}>
         <DataTable
           caption="Correction requests"

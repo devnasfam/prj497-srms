@@ -1,4 +1,5 @@
 import { FirebaseError } from 'firebase/app';
+import { PASSWORD_MIN } from './schemas';
 
 const MESSAGES: Record<string, string> = {
   'auth/too-many-requests': 'Too many attempts. Wait a few minutes, then try again.',
@@ -15,7 +16,8 @@ export function authErrorMessage(error: unknown, fallback = 'The email or passwo
   return (error instanceof FirebaseError && MESSAGES[error.code]) || fallback;
 }
 
-export const isNetworkError = (error: unknown) => error instanceof FirebaseError && error.code === 'auth/network-request-failed';
+/** Only the emulator and projects without enumeration protection report this; production answers as if sent. */
+export const isUnknownAccount = (error: unknown) => error instanceof FirebaseError && error.code === 'auth/user-not-found';
 
-export const PASSWORD_MIN = 10;
+export { PASSWORD_MIN };
 export const PASSWORD_HINT = `At least ${PASSWORD_MIN} characters.`;

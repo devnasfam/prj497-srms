@@ -8,14 +8,13 @@ import { Wordmark } from './Wordmark';
 export function Sidebar({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-navy-900 text-on-navy">
-      <div className="border-b border-navy-line px-5 py-4">
+      <div className="flex h-14 shrink-0 items-center border-b border-navy-line px-5">
         <Wordmark tone="navy" />
-        <p className="mt-1 text-xs tracking-wide text-on-navy-muted uppercase">{ROLE_LABEL[role]}</p>
       </div>
-      <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav aria-label="Main" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
         {NAV[role].map((group, index) => (
           <div key={group.label ?? index}>
-            {group.label && <p className="mb-1.5 px-2 text-[0.6875rem] font-medium tracking-wider text-on-navy-muted uppercase">{group.label}</p>}
+            {group.label && <p className="mb-1.5 px-2.5 text-xs text-on-navy-muted">{group.label}</p>}
             <ul className="space-y-0.5">
               {group.items.map((item) => (
                 <li key={item.path}>
@@ -25,8 +24,8 @@ export function Sidebar({ role, onNavigate }: { role: Role; onNavigate?: () => v
                     onClick={onNavigate}
                     className={({ isActive }) =>
                       cx(
-                        'flex min-h-11 items-center gap-3 rounded-md px-2.5 text-sm transition-colors duration-150 focus-visible:outline-on-navy lg:min-h-9',
-                        isActive ? 'bg-navy-700 font-medium text-white' : 'text-on-navy hover:bg-navy-800',
+                        'flex min-h-11 items-center gap-3 rounded-md px-2.5 text-sm transition-colors duration-150 focus-visible:outline-on-navy active:bg-navy-700 lg:min-h-9',
+                        isActive ? 'bg-navy-800 font-medium text-white shadow-[inset_2px_0_0_var(--color-navy-accent)]' : 'text-on-navy-muted hover:bg-navy-800 hover:text-white',
                       )
                     }
                   >
@@ -39,7 +38,10 @@ export function Sidebar({ role, onNavigate }: { role: Role; onNavigate?: () => v
           </div>
         ))}
       </nav>
-      <p className="border-t border-navy-line px-5 py-3 text-xs text-on-navy-muted">PRJ 497 final-year project</p>
+      <div className="border-t border-navy-line px-5 py-3">
+        <p className="text-sm text-on-navy">{ROLE_LABEL[role]}</p>
+        <p className="text-xs text-on-navy-muted">PRJ 497 final-year project</p>
+      </div>
     </div>
   );
 }

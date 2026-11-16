@@ -20,9 +20,9 @@ export function GradingEditor({ bands, onChange }: { bands: BandDraft[]; onChang
   return (
     <div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[22rem] text-sm">
+        <table className="w-full max-w-xl min-w-[22rem] text-sm">
           <thead>
-            <tr className="text-left text-xs tracking-wide text-ink-muted uppercase">
+            <tr className="text-left text-sm text-ink-muted">
               {FIELDS.map((field) => <th key={field.key} scope="col" className="pr-2 pb-2 font-medium">{field.label}</th>)}
               <th scope="col" className="pb-2"><span className="sr-only">Remove</span></th>
             </tr>
@@ -45,7 +45,7 @@ export function GradingEditor({ bands, onChange }: { bands: BandDraft[]; onChang
                   </td>
                 ))}
                 <td className="pb-2">
-                  <Button variant="ghost" size="sm" aria-label={`Remove row ${index + 1}`} disabled={bands.length === 1} onClick={() => onChange(bands.filter((_, i) => i !== index))}>
+                  <Button variant="ghost" size="sm" className="size-11" aria-label={`Remove row ${index + 1}`} disabled={bands.length === 1} onClick={() => onChange(bands.filter((_, i) => i !== index))}>
                     <Trash2 aria-hidden className="size-4" />
                   </Button>
                 </td>

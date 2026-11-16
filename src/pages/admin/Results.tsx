@@ -6,7 +6,8 @@ import { BATCH_STATUS_LABEL, type BatchStatus } from '@shared/workflow';
 import { useAction } from '@/lib/data';
 import { formatDateTime, formatNumber, formatPercent, formatScore } from '@/lib/format';
 import { useInstitution } from '@/shell/institution';
-import { Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, KpiCard, Modal, PageHeader, StatusBadge, Tabs, useTabParam, type Column } from '@/ui';
+import { Alert, Button, Card, ConfirmDialog, DataTable, EmptyState, Modal, PageHeader, StatusBadge, Tabs, useTabParam, type Column } from '@/ui';
+import { StatBand } from './results/StatBand';
 import { StatsPanel } from './results/StatsPanel';
 import { semesterLabel, useSemesterOfferings, useStatusOfferings } from './results/data';
 
@@ -18,12 +19,12 @@ const course: Column<OfferingDoc> = {
   cell: (o) => (
     <div className="min-w-40">
       <p className="num font-medium text-ink">{o.courseCode}</p>
-      <p className="text-sm text-ink-muted">{o.courseTitle}</p>
+      <p className="max-w-72 truncate text-sm text-ink-muted">{o.courseTitle}</p>
     </div>
   ),
 };
 const period: Column<OfferingDoc> = { key: 'period', header: 'Semester', cell: (o) => <span className="num">{semesterLabel(o)}</span>, hideBelow: 'md' };
-const lecturers: Column<OfferingDoc> = { key: 'lecturers', header: 'Lecturers', cell: (o) => o.lecturerNames.join(', '), hideBelow: 'lg' };
+const lecturers: Column<OfferingDoc> = { key: 'lecturers', header: 'Lecturers', cell: (o) => <span className="block max-w-56 truncate text-ink-soft">{o.lecturerNames.join(', ')}</span>, hideBelow: 'lg' };
 const students: Column<OfferingDoc> = { key: 'students', header: 'Students', cell: (o) => formatNumber(o.enrollmentCount), align: 'right' };
 const average: Column<OfferingDoc> = { key: 'average', header: 'Average', cell: (o) => formatScore(o.stats?.average), align: 'right', hideBelow: 'sm' };
 const passRate: Column<OfferingDoc> = { key: 'pass', header: 'Pass rate', cell: (o) => formatPercent(o.stats?.passRate), align: 'right', hideBelow: 'sm' };
@@ -31,8 +32,8 @@ const passRate: Column<OfferingDoc> = { key: 'pass', header: 'Pass rate', cell: 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="num text-sm text-ink">{value}</dd>
+      <dt className="text-sm text-ink-muted">{label}</dt>
+      <dd className="num mt-0.5 text-sm font-medium break-words text-ink">{value}</dd>
     </div>
   );
 }
@@ -85,16 +86,10 @@ export default function Results() {
 
       {tab === 'progress' && (
         <div className="mt-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {IN_PROGRESS.map((status) => (
-              <KpiCard
-                key={status}
-                label={BATCH_STATUS_LABEL[status]}
-                value={<span className="num">{formatNumber(current.data?.filter((o) => o.status === status).length)}</span>}
-                loading={institutionLoading || current.loading}
-              />
-            ))}
-          </div>
+          <StatBand
+            loading={institutionLoading || current.loading}
+            items={IN_PROGRESS.map((status) => ({ label: BATCH_STATUS_LABEL[status], value: formatNumber(current.data?.filter((o) => o.status === status).length) }))}
+          />
           <Card padded={false}>
             <DataTable
               caption="Batches in progress this semester"
@@ -107,7 +102,7 @@ export default function Results() {
                 <EmptyState
                   icon={ClipboardList}
                   title={semester ? 'No batches in progress' : 'No current semester'}
-                  body={semester ? `Every offering of ${semesterLabel(semester)} is approved or published.` : 'Set the current semester under Academic structure.'}
+                  body={semester ? `Every offering of ${semesterLabel(semester)} is approved or published.` : 'Set the current semester under Academic setup.'}
                 />
               }
             />
@@ -148,7 +143,7 @@ export default function Results() {
       >
         {reviewing && (
           <div className="space-y-5">
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-b border-line pb-5 sm:grid-cols-3">
               <Detail label="Session" value={reviewing.sessionName} />
               <Detail label="Semester" value={reviewing.semesterName} />
               <Detail label="Lecturer" value={reviewing.lecturerNames.join(', ')} />

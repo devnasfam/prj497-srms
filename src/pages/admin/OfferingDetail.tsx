@@ -49,7 +49,7 @@ export default function OfferingDetail() {
   const open = canChangeRegistrations(o.status);
   const columns: Column<ResultDoc>[] = [
     { key: 'regNo', header: 'Reg. number', cell: (r) => <span className="num">{r.regNo}</span> },
-    { key: 'name', header: 'Student', cell: (r) => r.studentName },
+    { key: 'name', header: 'Student', cell: (r) => <span className="block max-w-64 truncate font-medium text-ink">{r.studentName}</span> },
     { key: 'ca', header: `CA (${o.assessmentPolicy.caMax})`, cell: (r) => formatScore(r.ca), align: 'right' },
     { key: 'exam', header: `Exam (${o.assessmentPolicy.examMax})`, cell: (r) => formatScore(r.exam), align: 'right' },
     { key: 'total', header: 'Total', cell: (r) => formatScore(r.total), align: 'right' },
@@ -63,21 +63,30 @@ export default function OfferingDetail() {
     <>
       <PageHeader
         title={`${o.courseCode} ${o.courseTitle}`}
-        description={<span className="num">{semesterLabel(o)} · Level {o.level} · {o.units} units · {formatNumber(o.enrollmentCount)} registered</span>}
+        description={<span className="num">{semesterLabel(o)}, level {o.level}, {o.units} {o.units === 1 ? 'unit' : 'units'}</span>}
         breadcrumbs={[...crumbs, { label: o.courseCode }]}
         actions={<StatusBadge status={o.status} />}
       />
       {o.status === 'returned' && o.reviewComment && <Alert tone="warning" title="Returned by the examination officer" className="mb-4">{o.reviewComment}</Alert>}
 
       <Card className="mb-6">
-        <CardHeader
-          title="Lecturers"
-          description={<span className="num">Assessment split: CA {o.assessmentPolicy.caMax}, exam {o.assessmentPolicy.examMax}</span>}
-          action={<Button variant="secondary" size="sm" onClick={() => setChanging(true)}>Change lecturers</Button>}
-        />
-        <ul className="flex flex-wrap gap-2">
-          {o.lecturerNames.map((name) => <li key={name} className="rounded-sm border border-line bg-paper px-2.5 py-1 text-sm text-ink">{name}</li>)}
-        </ul>
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-5 lg:grid-cols-4">
+          <div className="col-span-2">
+            <dt className="text-sm text-ink-muted">{o.lecturerNames.length === 1 ? 'Lecturer' : 'Lecturers'}</dt>
+            <dd className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-ink">
+              <span className="break-words">{o.lecturerNames.join(', ') || 'None assigned'}</span>
+              <Button variant="secondary" size="sm" onClick={() => setChanging(true)}>Change lecturers</Button>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-ink-muted">Assessment split</dt>
+            <dd className="num mt-0.5 text-sm font-medium text-ink">CA {o.assessmentPolicy.caMax}, exam {o.assessmentPolicy.examMax}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-ink-muted">Registered</dt>
+            <dd className="num mt-0.5 text-sm font-medium text-ink">{formatNumber(o.enrollmentCount)}</dd>
+          </div>
+        </dl>
       </Card>
 
       {o.stats && o.stats.scored > 0 && (

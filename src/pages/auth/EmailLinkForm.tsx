@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { auth } from '@/lib/firebase';
 import { Alert, Button, Field, Input } from '@/ui';
 import { AuthLayout, authLink } from './AuthLayout';
-import { authErrorMessage, isNetworkError } from './firebase-errors';
+import { authErrorMessage, isUnknownAccount } from './firebase-errors';
 
 const schema = z.object({ email: z.string().trim().min(1, 'Enter your email address.').email('Enter a valid email address.') });
 type Values = z.infer<typeof schema>;
@@ -26,10 +26,11 @@ export function EmailLinkForm({ title, intro, submitLabel }: { title: string; in
   const submit = handleSubmit(async ({ email }) => {
     setError(null);
     try {
-      await sendPasswordResetEmail(auth, email);
+      // Firebase's hosted page sets the password, then returns the owner to sign in.
+      await sendPasswordResetEmail(auth, email, { url: `${window.location.origin}/sign-in` });
     } catch (caught) {
-      if (isNetworkError(caught)) return setError(authErrorMessage(caught));
-      // Any other failure (no such account included) gets the same neutral answer.
+      // "No such account" gets the same neutral answer as success. Anything else was not sent, and says so.
+      if (!isUnknownAccount(caught)) return setError(authErrorMessage(caught, 'The email could not be sent. Try again in a moment.'));
     }
     setSentTo(email);
   });

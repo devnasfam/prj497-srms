@@ -1,14 +1,15 @@
-import { ids, type StudentDoc, type UserDoc } from '../../shared/models';
+import { ids, type StudentDoc } from '../../shared/models';
 import { auth, db } from '../admin';
 import { changes } from '../audit';
 import { withNewAuthUser } from '../authUsers';
+import { studentAccount } from '../build';
 import { ApiError, conflict, invalid } from '../errors';
 import { load, need, pool, ref } from '../store';
 import type { Ctx, Handlers, Input } from '../types';
 
 type Placement = Pick<StudentDoc, 'departmentId' | 'programmeId' | 'level'>;
 
-async function assertPlacement({ departmentId, programmeId, level }: Placement): Promise<void> {
+export async function assertPlacement({ departmentId, programmeId, level }: Placement): Promise<void> {
   const [, programme] = await Promise.all([need('departments', departmentId, 'The department'), need('programmes', programmeId, 'The programme')]);
   if (programme.departmentId !== departmentId) throw invalid('That programme does not belong to that department.');
   if (!programme.levels.includes(level)) throw invalid(`Level ${level} is not a level of ${programme.name}.`);
@@ -24,15 +25,7 @@ async function createStudent(input: Input<'students.create'>, ctx: Ctx): Promise
   if (await load('students', id)) throw taken();
 
   return withNewAuthUser(input.email, input.fullName, async (uid) => {
-    const student: StudentDoc = {
-      id, regNo: input.regNo, fullName: input.fullName, nameLower: input.fullName.toLowerCase(), email: input.email, userUid: uid,
-      departmentId: input.departmentId, programmeId: input.programmeId, level: input.level, admissionSessionId: input.admissionSessionId,
-      status: 'active', createdAt: ctx.now, updatedAt: ctx.now,
-    };
-    const user: UserDoc = {
-      uid, fullName: input.fullName, email: input.email, role: 'student', status: 'active',
-      studentId: id, staffNo: null, departmentId: input.departmentId, phone: null, createdAt: ctx.now, updatedAt: ctx.now,
-    };
+    const { student, user } = studentAccount(input, uid, ctx.now);
     await db().runTransaction(async (tx) => {
       if (await load('students', id, tx)) throw taken();
       tx.create(ref('students', id), student);

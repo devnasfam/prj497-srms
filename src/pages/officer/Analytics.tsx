@@ -1,11 +1,22 @@
-import { BATCH_STATUSES, BATCH_STATUS_LABEL } from '@shared/workflow';
+import { BATCH_STATUSES, BATCH_STATUS_LABEL, type BatchStatus } from '@shared/workflow';
 import { useAsync } from '@/lib/data';
 import { formatNumber } from '@/lib/format';
 import { useInstitution } from '@/shell/institution';
-import { Card, CardHeader, DataTable, EmptyState, KpiCard, PageHeader } from '@/ui';
+import { Card, CardHeader, DataTable, EmptyState, PageHeader } from '@/ui';
+import { StatBand } from '../lecturer/StatBand';
 import { Bars, ChartCard, Donut } from '@/ui/charts';
 import { ErrorAlert } from './ErrorAlert';
 import { countByStatus, departmentNames, formatDuration, offeringColumns, offeringsByStatus, offeringsOfSemester } from './shared';
+
+/** The same tones as the status badges: amber while waiting, red when returned, blue approved, teal published. */
+const STATUS_COLOR: Record<BatchStatus, string> = {
+  draft: 'var(--color-line-strong)',
+  submitted: 'var(--color-warning)',
+  under_review: 'var(--color-warning)',
+  returned: 'var(--color-danger)',
+  approved: 'var(--color-primary)',
+  published: 'var(--color-success)',
+};
 
 export default function Analytics() {
   const { semester } = useInstitution();
@@ -23,7 +34,7 @@ export default function Analytics() {
 
   const byStatus = counts.data;
   const total = byStatus ? BATCH_STATUSES.reduce((sum, status) => sum + byStatus[status], 0) : undefined;
-  const donut = byStatus ? BATCH_STATUSES.map((status) => ({ name: BATCH_STATUS_LABEL[status], value: byStatus[status] })).filter((d) => d.value > 0) : [];
+  const donut = byStatus ? BATCH_STATUSES.map((status) => ({ name: BATCH_STATUS_LABEL[status], value: byStatus[status], color: STATUS_COLOR[status] })).filter((d) => d.value > 0) : [];
 
   const offerings = current.data?.offerings;
   const incomplete = offerings?.filter((o) => o.status === 'draft' || (o.stats?.missing ?? 0) > 0);
@@ -40,12 +51,16 @@ export default function Analytics() {
       <PageHeader title="Analytics" description={semester ? `Review activity. Semester figures are for ${semester.sessionName}, ${semester.name}.` : 'Review activity.'} />
       <ErrorAlert error={counts.error ?? reviewed.error ?? current.error} />
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Result batches" value={<span className="num">{formatNumber(total)}</span>} loading={counts.loading} />
-        <KpiCard label="Average review time" value={<span className="num">{formatDuration(reviewed.data?.average ?? null)}</span>} hint="From submission to decision" loading={reviewed.loading} />
-        <KpiCard label="Reviews measured" value={<span className="num">{formatNumber(reviewed.data?.reviews)}</span>} loading={reviewed.loading} />
-        <KpiCard label="Incomplete this semester" value={<span className="num">{formatNumber(incomplete?.length)}</span>} tone="warning" loading={current.loading} />
-      </div>
+      <StatBand
+        className="mb-6"
+        loading={counts.loading || reviewed.loading || current.loading}
+        stats={[
+          { label: 'Result batches', value: formatNumber(total) },
+          { label: 'Average review time', value: formatDuration(reviewed.data?.average ?? null), hint: 'From submission to decision' },
+          { label: 'Reviews measured', value: formatNumber(reviewed.data?.reviews) },
+          { label: 'Incomplete this semester', value: formatNumber(incomplete?.length), tone: incomplete?.length ? 'warning' : undefined },
+        ]}
+      />
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <ChartCard title="Batches by status" loading={counts.loading} empty={donut.length === 0} emptyBody="No course offerings exist yet.">

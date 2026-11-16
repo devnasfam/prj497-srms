@@ -39,6 +39,7 @@ export const COLLECTIONS = {
   corrections: 'corrections',
   summaries: 'summaries',
   auditLogs: 'auditLogs',
+  signups: 'signups',
 } as const;
 
 /** The one settings document: settings/institution. */
@@ -51,6 +52,8 @@ export interface InstitutionSettings {
   isDemo: boolean;
   /** 'tertiary' uses credit-unit GPA; 'school' reports percentages only. */
   structure: 'tertiary' | 'school';
+  /** Optional https URL of the institution's logo. */
+  logoUrl?: string | null;
   currentSessionId: string | null;
   currentSemesterId: string | null;
   assessmentPolicy: AssessmentPolicy;
@@ -393,3 +396,29 @@ export const ids = {
 
 /** A class larger than this cannot move through the workflow in one atomic transaction. */
 export const MAX_CLASS_SIZE = 400;
+
+export const SIGNUP_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export type SignupStatus = (typeof SIGNUP_STATUSES)[number];
+
+/**
+ * signups/{uid}. A self-registered student awaiting an administrator's decision.
+ * The account has a verified email and NO users document until it is approved,
+ * so it can read nothing but this document.
+ */
+export interface SignupDoc {
+  uid: string;
+  fullName: string;
+  /** The verified email from the ID token, never from the form. */
+  email: string;
+  regNo: string;
+  status: SignupStatus;
+  /** Set by the server for the administrator only: a student record or another pending signup already uses this registration number. */
+  regNoInUse: boolean;
+  decidedBy: string | null;
+  decidedByName: string | null;
+  /** Shown to the applicant when rejected. */
+  decisionComment: string | null;
+  decidedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}

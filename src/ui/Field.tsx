@@ -25,7 +25,7 @@ export function Field({ label, hint, error, optional, className, children }: Fie
 
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-ink">
+      <label htmlFor={id} className="mb-1.5 block text-[0.8125rem] font-medium text-ink-soft">
         {label}
         {optional && <span className="font-normal text-ink-muted"> (optional)</span>}
       </label>

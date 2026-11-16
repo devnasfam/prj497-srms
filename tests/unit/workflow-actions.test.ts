@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIONS } from '@shared/actions';
+import { PASSWORD_MIN, registrationSchema, signUpSchema } from '../../src/pages/auth/schemas';
 import { ROLES, ids, type Role } from '@shared/models';
 import { PERMISSIONS, can, type Permission } from '@shared/permissions';
 import {
@@ -129,5 +130,85 @@ describe('ids', () => {
     expect(ids.course('  CSC/101 ')).toBe('csc-101');
     expect(ids.student('U/2021/CSC/001')).toBe('u-2021-csc-001');
     expect(ids.result(ids.offering('csc-101', ids.semester('2025-2026', 1)), 'u-2021-csc-001')).toBe('csc-101_2025-2026_1_u-2021-csc-001');
+  });
+});
+
+describe('student self-registration contract', () => {
+  const submit = ACTIONS['signup.submit'].input;
+  const decide = ACTIONS['signups.decide'].input;
+  const approval = { uid: 'uid_1', approve: true, departmentId: 'csc', programmeId: 'bsc-csc', level: 100, comment: '' };
+
+  it('signup.submit is the only action without a permission, and only an administrator decides', () => {
+    const open = Object.entries(ACTIONS).filter(([, action]) => action.permission === null).map(([name]) => name);
+    expect(open).toEqual(['signup.submit']);
+    expect(ACTIONS['signups.decide'].permission).toBe('signups.decide');
+    expect(ROLES.filter((role) => can(role, 'signups.decide'))).toEqual(['admin']);
+  });
+
+  it('signup.submit takes a name and a registration number, trimmed, and nothing else', () => {
+    expect(submit.parse({ fullName: '  Ada Obi ', regNo: ' DA/100 ' })).toEqual({ fullName: 'Ada Obi', regNo: 'DA/100' });
+    for (const extra of [{ email: 'a@b.co' }, { role: 'admin' }, { status: 'approved' }, { uid: 'someone' }, { regNoInUse: false }]) {
+      expect(submit.safeParse({ fullName: 'Ada Obi', regNo: 'DA/100', ...extra }).success).toBe(false);
+    }
+    expect(submit.safeParse({ fullName: '   ', regNo: 'DA/100' }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', regNo: '' }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi', regNo: 'x'.repeat(41) }).success).toBe(false);
+    expect(submit.safeParse({ fullName: 'Ada Obi' }).success).toBe(false);
+  });
+
+  it('signups.decide accepts an approval with a placement and a rejection without one', () => {
+    expect(decide.safeParse(approval).success).toBe(true);
+    expect(decide.safeParse({ uid: 'uid_1', approve: false, departmentId: null, programmeId: null, level: null, comment: 'Wrong number.' }).success).toBe(true);
+    expect(decide.safeParse({ ...approval, level: 0 }).success).toBe(false);
+    expect(decide.safeParse({ ...approval, level: 100.5 }).success).toBe(false);
+    expect(decide.safeParse({ ...approval, uid: 'a/b' }).success).toBe(false);
+    expect(decide.safeParse({ ...approval, approve: 'yes' }).success).toBe(false);
+    expect(decide.safeParse({ ...approval, role: 'admin' }).success).toBe(false);
+    expect(decide.safeParse({ ...approval, comment: 'x'.repeat(1001) }).success).toBe(false);
+  });
+
+  it('settings.update takes an https logo, none, or null', () => {
+    const logo = ACTIONS['settings.update'].input.shape.logoUrl;
+    expect(logo.safeParse('https://example.edu/logo.png').success).toBe(true);
+    expect(logo.safeParse(null).success).toBe(true);
+    expect(logo.safeParse(undefined).success).toBe(true);
+    expect(logo.safeParse('http://example.edu/logo.png').success).toBe(false);
+    expect(logo.safeParse('javascript:alert(1)').success).toBe(false);
+  });
+});
+
+describe('sign-up form', () => {
+  const form = { fullName: 'Ada Obi', email: 'ada@example.edu', regNo: 'DA/100', password: 'long-enough-pw', confirmPassword: 'long-enough-pw' };
+  const errorPaths = (value: unknown) => {
+    const result = signUpSchema.safeParse(value);
+    return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+  };
+
+  it('accepts a complete form and trims what the server will trim', () => {
+    expect(signUpSchema.parse({ ...form, fullName: ' Ada Obi ', regNo: ' DA/100 ' })).toMatchObject({ fullName: 'Ada Obi', regNo: 'DA/100' });
+  });
+
+  it('needs a password of at least ten characters, typed twice the same', () => {
+    expect(PASSWORD_MIN).toBe(10);
+    expect(errorPaths({ ...form, password: '123456789', confirmPassword: '123456789' })).toEqual(['password']);
+    expect(errorPaths({ ...form, password: '1234567890', confirmPassword: '1234567890' })).toEqual([]);
+    expect(errorPaths({ ...form, confirmPassword: 'long-enough-pW' })).toEqual(['confirmPassword']);
+  });
+
+  it('refuses a bad email, an empty name and a registration number with no letters or digits', () => {
+    expect(errorPaths({ ...form, email: 'ada@' })).toEqual(['email']);
+    expect(errorPaths({ ...form, fullName: '  ' })).toEqual(['fullName']);
+    expect(errorPaths({ ...form, regNo: '//--' })).toEqual(['regNo']);
+    expect(errorPaths({ ...form, regNo: 'x'.repeat(41) })).toEqual(['regNo']);
+  });
+
+  it('has no role field: an extra key is dropped, never passed on', () => {
+    expect(signUpSchema.parse({ ...form, role: 'admin' })).not.toHaveProperty('role');
+    expect(Object.keys(registrationSchema.parse({ fullName: 'Ada Obi', regNo: 'DA/100', role: 'admin', status: 'approved' }))).toEqual(['fullName', 'regNo']);
+  });
+
+  it('what the onboarding form accepts, the server accepts', () => {
+    const values = registrationSchema.parse({ fullName: ' Ada Obi ', regNo: ' DA/100 ' });
+    expect(ACTIONS['signup.submit'].input.safeParse(values).success).toBe(true);
   });
 });

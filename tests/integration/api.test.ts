@@ -8,7 +8,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ActionName, ApiResponse } from '../../shared/actions';
-import type { OfferingDoc, ResultDoc, SummaryDoc, UserDoc } from '../../shared/models';
+import type { OfferingDoc, ResultDoc, SignupDoc, StudentDoc, SummaryDoc, UserDoc } from '../../shared/models';
 import { auth, db, projectId } from '../../server/admin';
 import { handle } from '../../server/app';
 
@@ -25,6 +25,12 @@ async function signIn(email: string): Promise<string> {
   const body = (await response.json()) as { idToken?: string };
   if (!body.idToken) throw new Error(`Could not sign in ${email}`);
   return body.idToken;
+}
+
+/** A self-registered account as the browser leaves it: a Firebase user with a password and no users document. */
+async function applicant(email: string, emailVerified: boolean): Promise<{ uid: string; token: string }> {
+  const { uid } = await auth().createUser({ email, password: PASSWORD, emailVerified, displayName: 'Self Registered' });
+  return { uid, token: await signIn(email) };
 }
 
 const post = (token: string | null, action: ActionName, input: unknown) =>
@@ -244,5 +250,135 @@ describe('result lifecycle', () => {
     await refused(tokens.admin, 'users.setStatus', { uid: adminUid, status: 'suspended', reason: '' }, 'forbidden', 403);
     await refused(tokens.student, 'users.setRole', { uid: lecturerUid, role: 'admin', reason: '' }, 'forbidden', 403);
     expect((await db().doc(`users/${adminUid}`).get()).data()).toMatchObject({ status: 'active', role: 'admin' });
+  });
+});
+
+describe('student self-registration', () => {
+  const signup = async (uid: string) => (await db().doc(`signups/${uid}`).get()).data() as SignupDoc | undefined;
+  const placement = { departmentId: 'csc', programmeId: 'bsc-csc', level: 100 };
+  const reject = { approve: false, departmentId: null, programmeId: null, level: null };
+  const people = { unverified: { uid: '', token: '' }, fresh: { uid: '', token: '' }, twin: { uid: '', token: '' }, taken: { uid: '', token: '' } };
+
+  beforeAll(async () => {
+    people.unverified = await applicant('unverified@test.example', false);
+    people.fresh = await applicant('fresh@test.example', true);
+    people.twin = await applicant('twin@test.example', true);
+    people.taken = await applicant('taken@test.example', true);
+  });
+
+  it('refuses a caller whose email is not verified, and writes nothing', async () => {
+    const error = await refused(people.unverified.token, 'signup.submit', { fullName: 'Not Verified', regNo: 'DA/100' }, 'forbidden', 403);
+    expect(error.message).toBe('Verify your email first.');
+    await refused(null, 'signup.submit', { fullName: 'Nobody', regNo: 'DA/100' }, 'unauthenticated', 401);
+    expect(await signup(people.unverified.uid)).toBeUndefined();
+  });
+
+  it('a verified caller submits a pending request, with the email taken from the token', async () => {
+    await refused(people.fresh.token, 'signup.submit', { fullName: 'Fresh Student', regNo: 'DA/100', email: 'someone-else@test.example' }, 'invalid_input', 400);
+    await refused(people.fresh.token, 'signup.submit', { fullName: 'Fresh Student', regNo: 'DA/100', role: 'admin' }, 'invalid_input', 400);
+    expect(await ok(people.fresh.token, 'signup.submit', { fullName: '  Fresh Student ', regNo: ' DA/100 ' })).toEqual({});
+    expect(await signup(people.fresh.uid)).toMatchObject({
+      uid: people.fresh.uid, fullName: 'Fresh Student', email: 'fresh@test.example', regNo: 'DA/100', status: 'pending', regNoInUse: false,
+      decidedBy: null, decisionComment: null,
+    });
+    // No record and no role came with it.
+    expect((await db().doc(`users/${people.fresh.uid}`).get()).exists).toBe(false);
+    const audit = await db().collection('auditLogs').where('action', '==', 'signup.submit').get();
+    expect(audit.docs.map((d) => d.data())).toMatchObject([{ scope: 'accounts', actorUid: people.fresh.uid, targetId: people.fresh.uid }]);
+  });
+
+  it('flags a registration number that is already in use, and answers exactly as it does for a free one', async () => {
+    // Same number as another pending request, written differently.
+    expect(await ok(people.twin.token, 'signup.submit', { fullName: 'Twin Student', regNo: 'da-100' })).toEqual({});
+    expect(await signup(people.twin.uid)).toMatchObject({ status: 'pending', regNoInUse: true });
+    // Same number as an existing student record: the same empty answer.
+    expect(await ok(people.taken.token, 'signup.submit', { fullName: 'Taken Student', regNo: 'DA/001' })).toEqual({});
+    expect(await signup(people.taken.uid)).toMatchObject({ status: 'pending', regNoInUse: true });
+  });
+
+  it('only an administrator decides, and the applicant cannot approve itself', async () => {
+    const approve = { uid: people.fresh.uid, approve: true, ...placement, comment: '' };
+    await refused(people.fresh.token, 'signups.decide', approve, 'forbidden', 403);
+    await refused(tokens.lecturer, 'signups.decide', approve, 'forbidden', 403);
+    await refused(tokens.officer, 'signups.decide', approve, 'forbidden', 403);
+    await refused(tokens.student, 'signups.decide', approve, 'forbidden', 403);
+    expect(await signup(people.fresh.uid)).toMatchObject({ status: 'pending' });
+    expect((await db().doc(`users/${people.fresh.uid}`).get()).exists).toBe(false);
+  });
+
+  it('a rejection needs a comment, and the applicant may correct and resubmit', async () => {
+    await refused(tokens.admin, 'signups.decide', { uid: people.twin.uid, ...reject, comment: '' }, 'invalid_input', 400);
+    await refused(tokens.admin, 'signups.decide', { uid: people.twin.uid, ...reject, comment: 'no' }, 'invalid_input', 400);
+    expect(await signup(people.twin.uid)).toMatchObject({ status: 'pending' });
+
+    expect(await ok(tokens.admin, 'signups.decide', { uid: people.twin.uid, ...reject, comment: 'That number belongs to someone else.' })).toEqual({ studentId: null });
+    expect(await signup(people.twin.uid)).toMatchObject({ status: 'rejected', decisionComment: 'That number belongs to someone else.', decidedByName: 'Test Admin' });
+    await refused(tokens.admin, 'signups.decide', { uid: people.twin.uid, ...reject, comment: 'Twice is once too many.' }, 'conflict', 409);
+
+    await ok(people.twin.token, 'signup.submit', { fullName: 'Twin Student', regNo: 'DA/101' });
+    expect(await signup(people.twin.uid)).toMatchObject({ status: 'pending', regNo: 'DA/101', regNoInUse: false, decisionComment: null, decidedBy: null });
+  });
+
+  it('an approval needs a real placement', async () => {
+    const base = { uid: people.fresh.uid, approve: true, comment: '' };
+    await refused(tokens.admin, 'signups.decide', { ...base, departmentId: null, programmeId: null, level: null }, 'invalid_input', 400);
+    await refused(tokens.admin, 'signups.decide', { ...base, ...placement, programmeId: 'no-such-programme' }, 'not_found', 404);
+    await refused(tokens.admin, 'signups.decide', { ...base, ...placement, uid: 'no-such-request' }, 'not_found', 404);
+    expect(await signup(people.fresh.uid)).toMatchObject({ status: 'pending' });
+  });
+
+  it('approval creates the student record and the account together, and the new student can act as one', async () => {
+    const { uid, token } = people.fresh;
+    expect(await ok(tokens.admin, 'signups.decide', { uid, approve: true, ...placement, comment: '' })).toEqual({ studentId: 'da-100' });
+
+    const student = (await db().doc('students/da-100').get()).data() as StudentDoc;
+    expect(student).toMatchObject({ id: 'da-100', regNo: 'DA/100', fullName: 'Fresh Student', nameLower: 'fresh student', email: 'fresh@test.example', userUid: uid, ...placement, admissionSessionId: null, status: 'active' });
+    const created = (await db().doc('students/da-001').get()).data() as StudentDoc;
+    expect(Object.keys(student).sort()).toEqual(Object.keys(created).sort()); // the same shape students.create builds
+    expect((await db().doc(`users/${uid}`).get()).data()).toMatchObject({ uid, role: 'student', status: 'active', studentId: 'da-100', staffNo: null, departmentId: 'csc' });
+    expect(await signup(uid)).toMatchObject({ status: 'approved', decidedByName: 'Test Admin' });
+
+    // The same token now belongs to a student: own profile yes, anything of staff no.
+    await ok(token, 'profile.update', { phone: '0801 000 0000' });
+    await refused(token, 'students.create', { ...placement, admissionSessionId: null, regNo: 'DA/500', fullName: 'X', email: 'x@test.example' }, 'forbidden', 403);
+    await refused(token, 'users.setRole', { uid, role: 'admin', reason: '' }, 'forbidden', 403);
+    await refused(token, 'signups.decide', { uid: people.twin.uid, approve: true, ...placement, comment: '' }, 'forbidden', 403);
+    await refused(token, 'results.saveDraft', { offeringId: A, rows: [{ studentId: 'da-100', ca: 30, exam: 70, remark: 'none' }] }, 'forbidden', 403);
+    await refused(token, 'results.publish', { offeringId: A }, 'forbidden', 403);
+    await refused(token, 'settings.update', {}, 'forbidden', 403);
+    expect((await db().doc(`users/${uid}`).get()).data()).toMatchObject({ role: 'student', phone: '0801 000 0000' });
+
+    // Decided once: neither the administrator nor the student can run it again.
+    await refused(tokens.admin, 'signups.decide', { uid, approve: true, ...placement, comment: '' }, 'conflict', 409);
+    const again = await refused(token, 'signup.submit', { fullName: 'Fresh Student', regNo: 'DA/777' }, 'conflict', 409);
+    expect(again.message).toBe('This account is already set up.');
+    expect(await signup(uid)).toMatchObject({ status: 'approved', regNo: 'DA/100' });
+  });
+
+  it('refuses to approve a request whose registration number already has a record', async () => {
+    const { uid } = people.taken;
+    const error = await refused(tokens.admin, 'signups.decide', { uid, approve: true, ...placement, comment: '' }, 'conflict', 409);
+    expect(error.message).toBe('A student record with this registration number already exists. Reject this request and ask the student to activate with the email on record.');
+    expect(await signup(uid)).toMatchObject({ status: 'pending' });
+    expect((await db().doc(`users/${uid}`).get()).exists).toBe(false);
+    expect((await db().doc('students/da-001').get()).data()).toMatchObject({ fullName: 'Student One', email: 's1@test.example' }); // untouched
+  });
+
+  it('an account that already has a users document cannot submit a request', async () => {
+    for (const token of [tokens.admin, tokens.lecturer, tokens.student]) {
+      const error = await refused(token, 'signup.submit', { fullName: 'Already Here', regNo: 'DA/900' }, 'conflict', 409);
+      expect(error.message).toBe('This account is already set up.');
+    }
+    expect((await db().collection('signups').where('regNo', '==', 'DA/900').get()).empty).toBe(true);
+  });
+
+  it('an account with no record can call nothing but signup.submit', async () => {
+    const { token } = people.twin; // verified, pending, no users document
+    await refused(token, 'profile.update', { phone: '0800' }, 'forbidden', 403);
+    await refused(token, 'students.create', { ...placement, admissionSessionId: null, regNo: 'DA/501', fullName: 'X', email: 'y@test.example' }, 'forbidden', 403);
+    await refused(token, 'users.create', { fullName: 'X', email: 'z@test.example', role: 'lecturer', staffNo: 'Z1', departmentId: null }, 'forbidden', 403);
+    await refused(token, 'results.publish', { offeringId: A }, 'forbidden', 403);
+    await refused(token, 'signups.decide', { uid: people.twin.uid, approve: true, ...placement, comment: '' }, 'forbidden', 403);
+    expect((await db().doc(`users/${people.twin.uid}`).get()).exists).toBe(false);
   });
 });

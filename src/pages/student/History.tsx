@@ -7,7 +7,7 @@ import { useStudentData } from './useStudentData';
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div>
+    <div className="text-right">
       <dt className="text-xs text-ink-muted">{label}</dt>
       <dd className="num text-base font-semibold text-ink">{value}</dd>
     </div>
@@ -32,18 +32,21 @@ export default function History() {
         const summary = data!.summaries.find((x) => x.semesterId === s.id);
         return (
           <Card key={s.id} padded={false}>
-            <CardHeader title={s.label} divided />
-            {summary ? (
-              <dl className="grid grid-cols-2 gap-4 border-b border-line p-4 sm:grid-cols-4">
-                {gpaOn ? <Figure label="GPA" value={formatGpa(summary.gpa)} /> : <Figure label="Average score" value={formatPercent(summary.averageScore)} />}
-                {gpaOn && <Figure label="CGPA at this point" value={formatGpa(summary.cgpa)} />}
-                <Figure label="Cumulative units" value={formatNumber(summary.cumulativeUnits)} />
-                <Figure label="Cumulative units passed" value={formatNumber(summary.cumulativeUnitsPassed)} />
-              </dl>
-            ) : (
-              <p className="border-b border-line p-4 text-sm text-ink-muted">Not yet published.</p>
-            )}
-            <ResultsTable rows={data!.results.filter((r) => r.semesterId === s.id)} caption={`Published results for ${s.label}`} />
+            <CardHeader
+              title={s.label}
+              description={summary ? `${formatNumber(summary.courses)} ${summary.courses === 1 ? 'course' : 'courses'}, ${formatNumber(summary.unitsPassed)} of ${formatNumber(summary.unitsAttempted)} units passed` : 'Not yet published.'}
+              divided
+              action={
+                summary && (
+                  <dl className="flex gap-6">
+                    {gpaOn ? <Figure label="GPA" value={formatGpa(summary.gpa)} /> : <Figure label="Average" value={formatPercent(summary.averageScore)} />}
+                    {gpaOn && <Figure label="CGPA" value={formatGpa(summary.cgpa)} />}
+                    <Figure label="Units passed to date" value={formatNumber(summary.cumulativeUnitsPassed)} />
+                  </dl>
+                )
+              }
+            />
+            <ResultsTable gpa={gpaOn} rows={data!.results.filter((r) => r.semesterId === s.id)} caption={`Published results for ${s.label}`} />
           </Card>
         );
       })}

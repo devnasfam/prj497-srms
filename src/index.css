@@ -13,63 +13,65 @@
   --color-black: #000000;
 
   /* Navy: sidebar and dark panels */
-  --color-navy-950: #071628;
-  --color-navy-900: #0b1f3a;
-  --color-navy-800: #122b4d;
-  --color-navy-700: #1b3a63;
-  --color-navy-line: #24426b;
-  --color-on-navy: #e6ecf5;
-  --color-on-navy-muted: #9fb0c8;
+  --color-navy-950: #060f1f;
+  --color-navy-900: #0a1930;
+  --color-navy-800: #112544;
+  --color-navy-700: #1a3358;
+  --color-navy-line: #1c2f4e;
+  --color-navy-accent: #7ea6ff;
+  --color-on-navy: #e4eaf4;
+  --color-on-navy-muted: #9aabc4;
 
-  /* Paper and surfaces */
-  --color-paper: #f7f5f0;
-  --color-paper-deep: #efece4;
+  /* Ground and surfaces: one cool-neutral family */
+  --color-paper: #f5f7fa;
+  --color-paper-deep: #ebeef3;
   --color-surface: #ffffff;
-  --color-line: #e3dfd5;
-  --color-line-strong: #cfc9bc;
-  --color-field: #8c8576;
+  --color-line: #e1e5ec;
+  --color-line-strong: #c9d0db;
+  --color-field: #848e9e;
 
   /* Ink */
-  --color-ink: #172033;
-  --color-ink-soft: #3d4757;
-  --color-ink-muted: #5c6675;
+  --color-ink: #0f1a2e;
+  --color-ink-soft: #35425a;
+  --color-ink-muted: #586477;
 
-  /* Primary action */
-  --color-primary: #1e4fbf;
-  --color-primary-hover: #183f99;
-  --color-primary-soft: #e8eefb;
-  --color-primary-ink: #173f99;
+  /* Primary action: the one accent */
+  --color-primary: #1f4fc4;
+  --color-primary-hover: #1a43a8;
+  --color-primary-soft: #e9effc;
+  --color-primary-ink: #1a3f9e;
 
-  /* Status */
-  --color-success: #0e7468;
-  --color-success-soft: #e1f2ee;
-  --color-success-ink: #0a5a51;
-  --color-warning: #b7791f;
-  --color-warning-soft: #fbf1dc;
-  --color-warning-ink: #7a4e0b;
+  /* Status: carries status only; badges, charts and legends share these */
+  --color-success: #0f7663;
+  --color-success-soft: #e3f3ee;
+  --color-success-ink: #0a5a4b;
+  --color-warning: #b3741a;
+  --color-warning-soft: #fbf2de;
+  --color-warning-ink: #774c0a;
   --color-danger: #b42318;
   --color-danger-hover: #8f1c13;
-  --color-danger-soft: #fcebe8;
+  --color-danger-soft: #fcecea;
   --color-danger-ink: #8f1c13;
-  --color-neutral-soft: #eeebe4;
+  --color-neutral-soft: #edf0f4;
+  --color-neutral: #8a94a6;
 
-  /* Chart series */
-  --color-chart-1: #1e4fbf;
-  --color-chart-2: #0e7468;
-  --color-chart-3: #c98a1b;
-  --color-chart-4: #1b3a63;
-  --color-chart-5: #7c6bb1;
-  --color-chart-6: #b42318;
+  /* Chart series: one hue, stepped */
+  --color-chart-1: #1f4fc4;
+  --color-chart-2: #6d90e0;
+  --color-chart-3: #1a3358;
+  --color-chart-4: #a9bff0;
+  --color-chart-5: #47649c;
+  --color-chart-6: #cfdbf7;
 
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'Newsreader Variable', Georgia, 'Times New Roman', serif;
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
 
-  --shadow-card: 0 1px 2px rgb(23 32 51 / 0.05);
-  --shadow-pop: 0 12px 32px -8px rgb(11 31 58 / 0.22), 0 2px 6px rgb(11 31 58 / 0.06);
+  --shadow-card: 0 1px 2px rgb(15 26 46 / 0.04);
+  --shadow-pop: 0 16px 36px -12px rgb(10 25 48 / 0.24), 0 2px 6px rgb(10 25 48 / 0.06);
 
   --animate-reveal: reveal 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-pop: reveal 0.2s ease-out both;
@@ -81,7 +83,7 @@
 
 @layer base {
   html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
-  body { min-height: 100dvh; overflow-x: hidden; font-size: 0.9375rem; line-height: 1.55; }
+  body { min-height: 100dvh; overflow-x: hidden; font-size: 0.9375rem; line-height: 1.55; font-feature-settings: 'ss01', 'cv11'; }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
   ::selection { background: var(--color-primary-soft); }
   button, [role='button'], a, summary { cursor: pointer; }

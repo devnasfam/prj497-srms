@@ -4,7 +4,8 @@ import { COLLECTIONS } from '@shared/models';
 import { countDocs, useAsync } from '@/lib/data';
 import { formatNumber } from '@/lib/format';
 import { useInstitution } from '@/shell/institution';
-import { ButtonLink, Card, CardHeader, DataTable, EmptyState, KpiCard, PageHeader } from '@/ui';
+import { ButtonLink, Card, CardHeader, DataTable, EmptyState, PageHeader } from '@/ui';
+import { StatBand } from '../lecturer/StatBand';
 import { ErrorAlert } from './ErrorAlert';
 import { countByStatus, draftsOfSemester, offeringColumns, offeringsByStatus, oldestFirst, reviewPath } from './shared';
 
@@ -23,7 +24,6 @@ export default function Overview() {
   const drafts = useAsync(semester ? `officer:overview:drafts:${semester.id}` : null, () => draftsOfSemester(semester!.id));
 
   const c = counts.data?.byStatus;
-  const kpi = (value: number | undefined) => <span className="num">{formatNumber(value)}</span>;
 
   return (
     <>
@@ -33,15 +33,6 @@ export default function Overview() {
         actions={<ButtonLink to="/officer/reviews">Open reviews</ButtonLink>}
       />
       <ErrorAlert error={counts.error ?? queue.error ?? drafts.error} />
-
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard label="Pending review" value={kpi(c?.submitted)} tone="warning" loading={counts.loading} />
-        <KpiCard label="Under review" value={kpi(c?.under_review)} tone="info" loading={counts.loading} />
-        <KpiCard label="Returned" value={kpi(c?.returned)} tone="danger" loading={counts.loading} />
-        <KpiCard label="Approved" value={kpi(c?.approved)} tone="success" loading={counts.loading} />
-        <KpiCard label="Published" value={kpi(c?.published)} loading={counts.loading} />
-        <KpiCard label="Pending corrections" value={kpi(counts.data?.corrections)} tone="warning" loading={counts.loading} />
-      </div>
 
       <Card padded={false} className="mb-6">
         <CardHeader
@@ -59,6 +50,19 @@ export default function Overview() {
           empty={<EmptyState title="Nothing to review" body="New submissions from lecturers appear here." />}
         />
       </Card>
+
+      <StatBand
+        className="mb-6"
+        loading={counts.loading}
+        stats={[
+          { label: 'Pending review', value: formatNumber(c?.submitted), tone: c?.submitted ? 'warning' : undefined },
+          { label: 'Under review', value: formatNumber(c?.under_review) },
+          { label: 'Returned', value: formatNumber(c?.returned), tone: c?.returned ? 'danger' : undefined },
+          { label: 'Approved', value: formatNumber(c?.approved) },
+          { label: 'Published', value: formatNumber(c?.published) },
+          { label: 'Pending corrections', value: formatNumber(counts.data?.corrections), tone: counts.data?.corrections ? 'warning' : undefined },
+        ]}
+      />
 
       <Card padded={false}>
         <CardHeader divided title="Outstanding this semester" description="Courses whose results have not been submitted yet." />

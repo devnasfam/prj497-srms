@@ -13,6 +13,8 @@ export const AUDIT_SCOPE: Record<ActionName, AuditScope> = {
   'students.create': 'accounts',
   'students.update': 'accounts',
   'students.import': 'accounts',
+  'signup.submit': 'accounts',
+  'signups.decide': 'accounts',
   'departments.save': 'academic',
   'programmes.save': 'academic',
   'sessions.save': 'academic',

@@ -41,9 +41,9 @@ export function DataTable<T>({ columns, rows, rowKey, loading, empty, onRowClick
       <table className="w-full min-w-max border-collapse text-sm sm:min-w-0">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>
-          <tr className="border-b border-line bg-paper text-xs tracking-wide text-ink-muted uppercase">
+          <tr className="border-b border-line-strong text-xs text-ink-muted">
             {columns.map((column) => (
-              <th key={column.key} scope="col" className={cx('px-4 py-2.5 font-medium', cellClass(column))}>{column.header}</th>
+              <th key={column.key} scope="col" className={cx('h-10 px-4 font-medium whitespace-nowrap', cellClass(column))}>{column.header}</th>
             ))}
           </tr>
         </thead>
@@ -52,7 +52,7 @@ export function DataTable<T>({ columns, rows, rowKey, loading, empty, onRowClick
             ? Array.from({ length: 5 }, (_, index) => (
                 <tr key={index}>
                   {columns.map((column) => (
-                    <td key={column.key} className={cx('px-4 py-3', cellClass(column))}><Skeleton className="h-4 w-full max-w-28" /></td>
+                    <td key={column.key} className={cx('h-12 px-4 py-2.5', cellClass(column))}><Skeleton className="h-4 w-full max-w-28" /></td>
                   ))}
                 </tr>
               ))
@@ -62,10 +62,10 @@ export function DataTable<T>({ columns, rows, rowKey, loading, empty, onRowClick
                   onClick={onRowClick && (() => onRowClick(row))}
                   onKeyDown={onRowClick && ((event) => event.key === 'Enter' && onRowClick(row))}
                   tabIndex={onRowClick ? 0 : undefined}
-                  className={cx('text-ink', onRowClick && 'cursor-pointer transition-colors hover:bg-paper')}
+                  className={cx('text-ink', onRowClick && 'cursor-pointer transition-colors duration-150 hover:bg-paper focus-visible:bg-paper focus-visible:-outline-offset-2 active:bg-paper-deep')}
                 >
                   {columns.map((column) => (
-                    <td key={column.key} className={cx('px-4 py-3', cellClass(column))}>{column.cell(row)}</td>
+                    <td key={column.key} className={cx('h-12 px-4 py-2.5', cellClass(column))}>{column.cell(row)}</td>
                   ))}
                 </tr>
               ))}

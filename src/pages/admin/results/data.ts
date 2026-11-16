@@ -3,6 +3,7 @@ import { orderBy, where } from 'firebase/firestore';
 import type { ScoreStats } from '@shared/analytics';
 import type { GradingScheme } from '@shared/grading';
 import { COLLECTIONS, type DepartmentDoc, type OfferingDoc, type SemesterDoc, type UserDoc } from '@shared/models';
+import type { BatchStatus } from '@shared/workflow';
 import { listDocs, useAsync } from '@/lib/data';
 
 export const LIST_LIMIT = 200;
@@ -66,3 +67,13 @@ export function gradeRows(stats: ScoreStats | null | undefined, scheme?: Grading
   const grades = [...order, ...Object.keys(stats.gradeDistribution).filter((g) => !order.includes(g)).sort()];
   return grades.map((grade) => ({ grade, count: stats.gradeDistribution[grade] ?? 0 }));
 }
+
+/** The colour that stands for a batch status everywhere: the same tone as its badge. */
+export const STATUS_COLOR: Record<BatchStatus, string> = {
+  draft: 'var(--color-line-strong)',
+  submitted: 'var(--color-warning)',
+  under_review: 'var(--color-warning)',
+  returned: 'var(--color-danger)',
+  approved: 'var(--color-primary)',
+  published: 'var(--color-success)',
+};

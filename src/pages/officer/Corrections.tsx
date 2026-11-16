@@ -3,7 +3,7 @@ import { orderBy, where } from 'firebase/firestore';
 import { REMARK_CODE } from '@shared/grading';
 import { COLLECTIONS, type CorrectionDoc, type CorrectionStatus, type ScoreSnapshot } from '@shared/models';
 import { listDocs, useAction, useAsync } from '@/lib/data';
-import { formatDate, formatScore } from '@/lib/format';
+import { EMPTY, formatDate, formatScore } from '@/lib/format';
 import { Badge, Button, Card, ConfirmDialog, DataTable, EmptyState, PageHeader, Tabs, useTabParam, type Column } from '@/ui';
 import { ErrorAlert } from './ErrorAlert';
 import { LIST_LIMIT } from './shared';
@@ -75,7 +75,7 @@ export default function Corrections() {
           cell: (c) => (
             <div className="min-w-32">
               <Badge tone={c.status === 'approved' ? 'success' : 'danger'}>{c.status === 'approved' ? 'Approved' : 'Rejected'}</Badge>
-              <div className="num mt-1 text-xs text-ink-muted">{c.reviewedByName ?? '–'}, {formatDate(c.reviewedAt)}</div>
+              <div className="num mt-1 text-xs text-ink-muted">{c.reviewedByName ?? EMPTY}, {formatDate(c.reviewedAt)}</div>
               {c.reviewComment && <div className="text-xs text-ink-soft">{c.reviewComment}</div>}
             </div>
           ),

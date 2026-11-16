@@ -3,7 +3,7 @@ import { Download, Printer } from 'lucide-react';
 import type { OfferingDoc } from '@shared/models';
 import { BATCH_STATUS_LABEL } from '@shared/workflow';
 import { useAsync } from '@/lib/data';
-import { formatDate, formatNumber, formatPercent, formatScore } from '@/lib/format';
+import { EMPTY, formatDate, formatNumber, formatPercent, formatScore } from '@/lib/format';
 import { useInstitution } from '@/shell/institution';
 import { Button, Card, CardHeader, DataTable, EmptyState, Field, PageHeader, Select, StatusBadge, Tabs, useTabParam, type Column } from '@/ui';
 import { ErrorAlert } from './ErrorAlert';
@@ -47,7 +47,7 @@ function buildReport(tab: TabId, offerings: OfferingDoc[]): Report {
       title: 'Examination approval summary',
       description: 'Every course offering with its review status.',
       rows: offerings,
-      columns: [course, lecturer, status, date('submitted', 'Submitted', (o) => o.submittedAt), { key: 'reviewer', header: 'Reviewer', cell: (o) => o.reviewedByName ?? '–' },
+      columns: [course, lecturer, status, date('submitted', 'Submitted', (o) => o.submittedAt), { key: 'reviewer', header: 'Reviewer', cell: (o) => o.reviewedByName ?? EMPTY },
         date('reviewed', 'Reviewed', (o) => o.reviewedAt), date('published', 'Published', (o) => o.publishedAt)],
       csvHeaders: ['Course', 'Title', 'Lecturer', 'Status', 'Version', 'Submitted', 'Reviewer', 'Reviewed', 'Approved', 'Published'],
       csvRow: (o) => [o.courseCode, o.courseTitle, o.lecturerNames.join('; '), BATCH_STATUS_LABEL[o.status], o.version, csvDate(o.submittedAt), o.reviewedByName, csvDate(o.reviewedAt), csvDate(o.approvedAt), csvDate(o.publishedAt)],

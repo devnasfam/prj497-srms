@@ -53,6 +53,19 @@ export const ACTIONS = {
   /** Rows that fail are reported individually; existing records are never overwritten. */
   'students.import': { permission: 'students.manage', input: z.strictObject({ rows: z.array(z.strictObject(studentFields)).min(1).max(200) }) },
 
+  // Student self-registration
+  /**
+   * permission null: callable by a signed-in account with a VERIFIED email and no users document.
+   * Creates or replaces the caller's own pending signup. The response never says whether the
+   * registration number matches a record.
+   */
+  'signup.submit': { permission: null, input: z.strictObject({ fullName: text(), regNo: text(40) }) },
+  /** Approve creates the student record and the users document for that uid. Refused if the registration number already has a record. */
+  'signups.decide': {
+    permission: 'signups.decide',
+    input: z.strictObject({ uid: id, approve: z.boolean(), departmentId: id.nullable(), programmeId: id.nullable(), level: level.nullable(), comment }),
+  },
+
   // Academic structure
   'departments.save': { permission: 'academic.manage', input: z.strictObject({ id: id.nullable(), name: text(), code: text(12) }) },
   'programmes.save': {
@@ -90,7 +103,7 @@ export const ACTIONS = {
   'settings.update': {
     permission: 'settings.manage',
     input: z.strictObject({
-      name: text(), abbreviation: text(20), isDemo: z.boolean(), structure: z.enum(['tertiary', 'school']),
+      name: text(), abbreviation: text(20), logoUrl: z.string().trim().url().startsWith('https://').max(500).nullable().optional(), isDemo: z.boolean(), structure: z.enum(['tertiary', 'school']),
       repeatPolicy: z.enum(['all_attempts', 'best_attempt']),
       assessmentPolicy,
       gradingScheme: z.strictObject({ name: text(), passMark: z.number().int().min(0).max(100), gpaEnabled: z.boolean(), bands: z.array(gradeBand).min(1).max(12) }),
@@ -115,7 +128,7 @@ export const ACTIONS = {
 
   // Own profile
   'profile.update': { permission: 'profile.update', input: z.strictObject({ phone: z.string().trim().max(20).regex(/^[+0-9 ()-]*$/, 'Use digits only.') }) },
-} as const satisfies Record<string, { permission: Permission; input: z.ZodType }>;
+} as const satisfies Record<string, { permission: Permission | null; input: z.ZodType }>;
 
 export type ActionName = keyof typeof ACTIONS;
 export type ActionInput<N extends ActionName> = z.input<(typeof ACTIONS)[N]['input']>;
@@ -125,6 +138,7 @@ export interface ActionOutputs {
   'users.create': { uid: string; setupLink: string };
   'users.setupLink': { setupLink: string };
   'students.create': { id: string; uid: string };
+  'signups.decide': { studentId: string | null };
   'students.import': { created: number; failed: { row: number; regNo: string; error: string }[] };
   'departments.save': { id: string };
   'programmes.save': { id: string };

@@ -4,7 +4,7 @@ import { orderBy, where } from 'firebase/firestore';
 import { COLLECTIONS, type DepartmentDoc, type OfferingDoc, type SemesterDoc } from '@shared/models';
 import { BATCH_STATUSES, type BatchStatus } from '@shared/workflow';
 import { countDocs, listDocs } from '@/lib/data';
-import { formatDate, formatNumber } from '@/lib/format';
+import { EMPTY, formatDate, formatNumber } from '@/lib/format';
 import { StatusBadge, type Column } from '@/ui';
 
 export const LIST_LIMIT = 200;
@@ -64,7 +64,7 @@ export const offeringColumns: Column<OfferingDoc>[] = [
 
 /** "3.5 hours" or "2.1 days". */
 export function formatDuration(millis: number | null): string {
-  if (millis === null) return '–';
+  if (millis === null) return EMPTY;
   const hours = millis / 3_600_000;
   if (hours < 1) return `${Math.max(1, Math.round(millis / 60_000))} min`;
   return hours < 48 ? `${hours.toFixed(1)} hours` : `${(hours / 24).toFixed(1)} days`;

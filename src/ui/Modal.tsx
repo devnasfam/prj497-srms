@@ -44,15 +44,15 @@ export function Modal({ open, onClose, title, description, children, footer, siz
     >
       <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold tracking-tight">{title}</h2>
           {description && <p className="mt-0.5 text-sm text-ink-muted">{description}</p>}
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="-m-2 grid size-11 shrink-0 place-items-center rounded-md text-ink-muted hover:text-ink sm:size-9">
+        <button type="button" onClick={onClose} aria-label="Close" className="-m-2 grid size-11 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-paper-deep hover:text-ink active:bg-line sm:size-9">
           <X aria-hidden className="size-4.5" />
         </button>
       </div>
       {open && children && <div className="overflow-y-auto px-5 py-4">{children}</div>}
-      {footer && <div className="flex flex-col-reverse gap-2 border-t border-line px-5 py-3 sm:flex-row sm:justify-end">{footer}</div>}
+      {footer && <div className="flex flex-col-reverse gap-2 border-t border-line bg-paper px-5 py-3 sm:flex-row sm:justify-end">{footer}</div>}
     </dialog>
   );
 }

@@ -17,7 +17,7 @@ const lastStep = (o: OfferingDoc) => {
 };
 
 const columns: Column<OfferingDoc>[] = [
-  { key: 'course', header: 'Course', cell: (o) => (<><span className="font-medium">{o.courseCode}</span><span className="block text-ink-muted">{o.courseTitle}</span></>) },
+  { key: 'course', header: 'Course', cell: (o) => (<div className="max-w-64"><span className="num font-medium">{o.courseCode}</span><span className="block truncate text-xs text-ink-muted">{o.courseTitle}</span></div>) },
   { key: 'period', header: 'Semester', cell: periodLabel, hideBelow: 'lg' },
   { key: 'version', header: 'Version', align: 'right', cell: (o) => o.version },
   { key: 'submitted', header: 'Submitted', cell: (o) => formatDate(o.submittedAt) },
@@ -35,7 +35,7 @@ export default function Submissions() {
   return (
     <>
       <PageHeader title="Submissions" description="Where each submitted result sheet stands." />
-      {offerings.error && <Alert tone="danger" title="Could not load submissions">{offerings.error.message}</Alert>}
+      {offerings.error && <Alert tone="danger" title="Could not load submissions" className="mb-6">{offerings.error.message}</Alert>}
       <Tabs tabs={tabs} value={tab} onChange={setTab} label="Submission status" />
       <Card padded={false}>
         <DataTable

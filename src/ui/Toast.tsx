@@ -37,11 +37,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <div
               key={toast.id}
               role={toast.tone === 'danger' ? 'alert' : 'status'}
-              className={cx('pointer-events-auto flex w-full max-w-sm animate-pop items-start gap-3 rounded-md border bg-surface p-3 shadow-pop', TONE_BORDER[toast.tone])}
+              className={cx('pointer-events-auto flex w-full max-w-sm animate-pop items-start gap-3 rounded-md border bg-surface px-3.5 py-3 shadow-pop', TONE_BORDER[toast.tone])}
             >
               <Icon aria-hidden className={cx('mt-0.5 size-4 shrink-0', ICON_COLOR[toast.tone])} />
               <p className="min-w-0 flex-1 text-sm text-ink">{toast.message}</p>
-              <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss" className="-m-1 rounded-sm p-1 text-ink-muted hover:text-ink">
+              <button type="button" onClick={() => dismiss(toast.id)} aria-label="Dismiss" className="-m-2 grid size-9 shrink-0 place-items-center rounded-sm text-ink-muted transition-colors duration-150 hover:bg-paper-deep hover:text-ink">
                 <X aria-hidden className="size-4" />
               </button>
             </div>

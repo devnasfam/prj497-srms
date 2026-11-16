@@ -32,27 +32,30 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           ref={drawer}
           aria-label="Navigation"
           onClick={(event) => event.target === drawer.current && drawer.current.close()}
-          className="m-0 h-dvh max-h-none w-72 max-w-[85vw] p-0 backdrop:bg-navy-950/45 lg:hidden"
+          className="m-0 h-dvh max-h-none w-72 max-w-[85vw] border-0 p-0 shadow-pop backdrop:bg-navy-950/45 open:animate-pop lg:hidden"
         >
           <Sidebar role={profile.role} onNavigate={() => drawer.current?.close()} />
         </dialog>
 
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-paper/90 px-4 backdrop-blur sm:px-6 print:hidden">
-          <button type="button" onClick={() => drawer.current?.showModal()} aria-label="Open navigation" className="-ml-2 grid size-11 place-items-center rounded-md text-ink-soft hover:bg-paper-deep lg:hidden">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-surface px-4 sm:px-6 lg:px-8 print:hidden">
+          <button type="button" onClick={() => drawer.current?.showModal()} aria-label="Open navigation" className="-ml-2 grid size-11 place-items-center rounded-md text-ink-soft transition-colors duration-150 hover:bg-paper-deep active:bg-line lg:hidden">
             <Menu aria-hidden className="size-5" />
           </button>
-          <p className="min-w-0 flex-1 truncate text-sm text-ink-muted">{settings?.name ?? 'Student Result Management System'}</p>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            {settings?.logoUrl && <img src={settings.logoUrl} alt={`${settings.name} logo`} className="size-7 shrink-0 rounded-sm object-contain" />}
+            <p className="truncate text-sm font-medium text-ink">{settings?.name ?? 'Marksheet'}</p>
+          </div>
           {semester && (
-            <span className="hidden items-center gap-1.5 rounded-sm border border-line bg-surface px-2.5 py-1 text-xs text-ink-soft sm:inline-flex">
-              <CalendarDays aria-hidden className="size-3.5 text-ink-muted" />
-              <span className="num">{semester.sessionName}</span> · {semester.name}
+            <span className="hidden items-center gap-1.5 border-r border-line pr-4 text-[0.8125rem] text-ink-muted sm:inline-flex">
+              <CalendarDays aria-hidden className="size-3.5" />
+              <span><span className="num">{semester.sessionName}</span>, {semester.name}</span>
             </span>
           )}
           <AccountMenu />
         </header>
         {settings?.isDemo && <DemoBanner />}
 
-        <main className="stagger mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="stagger mx-auto [&>*+*]:mt-6 w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Suspense fallback={<PageSpinner />}>{children}</Suspense>
         </main>
       </div>

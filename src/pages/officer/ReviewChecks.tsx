@@ -1,7 +1,8 @@
 import { computeResult } from '@shared/grading';
 import type { OfferingDoc, ResultDoc } from '@shared/models';
 import { formatNumber, formatPercent, formatScore } from '@/lib/format';
-import { Alert, Card, CardHeader } from '@/ui';
+import { CircleCheck } from 'lucide-react';
+import { Alert } from '@/ui';
 
 interface Finding {
   regNo: string;
@@ -65,11 +66,17 @@ export function VerificationPanel({ offering, results }: { offering: OfferingDoc
   ];
 
   return (
-    <Card className="mb-6">
-      <CardHeader title="Verification" description={`Checked against CA ${offering.assessmentPolicy.caMax}, exam ${offering.assessmentPolicy.examMax}, pass mark ${offering.gradingScheme.passMark}.`} />
+    <section aria-labelledby="verification-title" className="border-t border-line px-5 py-5">
+      <h2 id="verification-title" className="text-base font-semibold text-ink">Verification</h2>
+      <p className="mt-0.5 text-sm text-ink-muted">
+        Recomputed against CA <span className="num">{offering.assessmentPolicy.caMax}</span>, exam <span className="num">{offering.assessmentPolicy.examMax}</span>, pass mark <span className="num">{offering.gradingScheme.passMark}</span>.
+      </p>
       <div className="mt-4 space-y-4">
         {problems.length === 0 ? (
-          <Alert tone="success" title="All calculations verified">Every stored total and grade matches its scores.</Alert>
+          <p className="flex items-start gap-2 text-sm text-ink-soft">
+            <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            <span><span className="font-semibold text-success-ink">All calculations verified.</span> Every stored total and grade matches its scores.</span>
+          </p>
         ) : (
           <Alert tone="danger" title={`${problems.length} ${problems.length === 1 ? 'row needs' : 'rows need'} attention`}>
             <FindingList items={problems} />
@@ -82,31 +89,34 @@ export function VerificationPanel({ offering, results }: { offering: OfferingDoc
         )}
 
         {stats ? (
-          <div className="grid gap-6 md:grid-cols-2">
-            <dl className="grid grid-cols-3 gap-3">
+          <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <dl className="grid grid-cols-3 gap-px self-start overflow-hidden rounded-md border border-line bg-line">
               {figures.map(([label, value]) => (
-                <div key={label}>
+                <div key={label} className="bg-surface px-4 py-3">
                   <dt className="text-xs text-ink-muted">{label}</dt>
-                  <dd className="num text-lg font-medium text-ink">{value}</dd>
+                  <dd className="num text-xl leading-7 font-semibold text-ink">{value}</dd>
                 </div>
               ))}
             </dl>
-            <div className="space-y-1.5" role="img" aria-label="Grade distribution">
-              {grades.map((g) => (
-                <div key={g.grade} className="flex items-center gap-2 text-sm">
-                  <span className="w-6 font-medium text-ink">{g.grade}</span>
-                  <div className="h-3 flex-1 rounded-sm bg-paper-deep">
-                    <div className="h-3 rounded-sm bg-primary" style={{ width: `${(g.count / largest) * 100}%` }} />
+            <div>
+              <h3 className="text-xs text-ink-muted">Grade distribution</h3>
+              <div className="mt-2 space-y-1.5" role="img" aria-label="Grade distribution">
+                {grades.map((g) => (
+                  <div key={g.grade} className="flex items-center gap-3 text-sm">
+                    <span className="w-4 font-medium text-ink">{g.grade}</span>
+                    <div className="h-2 flex-1 rounded-sm bg-paper-deep">
+                      <div className="h-2 rounded-sm bg-primary" style={{ width: `${(g.count / largest) * 100}%` }} />
+                    </div>
+                    <span className="num w-6 text-right text-ink-soft">{g.count}</span>
                   </div>
-                  <span className="num w-8 text-right text-ink-soft">{g.count}</span>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         ) : (
           <p className="text-sm text-ink-muted">Statistics appear once the batch has been submitted.</p>
         )}
       </div>
-    </Card>
+    </section>
   );
 }

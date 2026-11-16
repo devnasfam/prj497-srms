@@ -1,6 +1,6 @@
 import { where } from 'firebase/firestore';
 import { REMARK_CODE } from '@shared/grading';
-import { COLLECTIONS, type RegistrationDoc, type ResultDoc, type SummaryDoc } from '@shared/models';
+import { COLLECTIONS, type InstitutionSettings, type RegistrationDoc, type ResultDoc, type SummaryDoc } from '@shared/models';
 import { useProfile } from '@/auth/context';
 import { listDocs, useAsync } from '@/lib/data';
 import { EMPTY } from '@/lib/format';
@@ -23,6 +23,24 @@ export interface StudentData {
 }
 
 export const semesterLabel = (row: { sessionName: string; semesterName: string }) => `${row.sessionName} ${row.semesterName}`;
+
+const ORDINALS: Record<string, string> = { first: '1', second: '2', third: '3', fourth: '4' };
+
+/** "2024/2025" + "Second Semester" becomes "24/25 S2", short enough for a chart axis. */
+export function shortSemester(row: { sessionName: string; semesterName: string }) {
+  const years = row.sessionName.match(/\d{4}/g);
+  const session = years && years.length >= 2 ? `${years[0].slice(2)}/${years[1].slice(2)}` : row.sessionName;
+  const ordinal = ORDINALS[row.semesterName.trim().split(/\s+/)[0]?.toLowerCase() ?? ''];
+  const kind = /term/i.test(row.semesterName) ? 'T' : 'S';
+  return `${session} ${ordinal ? kind + ordinal : row.semesterName}`;
+}
+
+/** The highest grade point in the institution's scheme: the top of every GPA axis. Null until settings load. */
+export function gpaScaleMax(settings: InstitutionSettings | null | undefined): number | null {
+  const points = settings?.gradingScheme.bands.map((b) => b.point) ?? [];
+  return points.length > 0 ? Math.max(...points) : null;
+}
+
 const byCode = (a: { courseCode: string }, b: { courseCode: string }) => a.courseCode.localeCompare(b.courseCode);
 
 /** Everything a student may read about their own record, in three bounded queries. */
@@ -52,3 +70,6 @@ export function useStudentData() {
 
 /** A result with a remark (absent, incomplete ...) shows its code instead of a grade. */
 export const gradeText = (row: ResultDoc) => (row.remark !== 'none' ? REMARK_CODE[row.remark] : (row.grade ?? EMPTY));
+
+/** Units times grade point; null when the result carries no point. */
+export const qualityPoints = (row: ResultDoc) => (row.point !== null ? row.units * row.point : null);

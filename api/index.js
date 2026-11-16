@@ -19829,7 +19829,8 @@ var COLLECTIONS = {
   results: "results",
   corrections: "corrections",
   summaries: "summaries",
-  auditLogs: "auditLogs"
+  auditLogs: "auditLogs",
+  signups: "signups"
 };
 var SETTINGS_DOC = "institution";
 var ENROLLMENT_STATUSES = ["active", "suspended", "graduated", "withdrawn"];
@@ -19886,6 +19887,18 @@ var ACTIONS = {
   },
   /** Rows that fail are reported individually; existing records are never overwritten. */
   "students.import": { permission: "students.manage", input: external_exports.strictObject({ rows: external_exports.array(external_exports.strictObject(studentFields)).min(1).max(200) }) },
+  // Student self-registration
+  /**
+   * permission null: callable by a signed-in account with a VERIFIED email and no users document.
+   * Creates or replaces the caller's own pending signup. The response never says whether the
+   * registration number matches a record.
+   */
+  "signup.submit": { permission: null, input: external_exports.strictObject({ fullName: text(), regNo: text(40) }) },
+  /** Approve creates the student record and the users document for that uid. Refused if the registration number already has a record. */
+  "signups.decide": {
+    permission: "signups.decide",
+    input: external_exports.strictObject({ uid: id, approve: external_exports.boolean(), departmentId: id.nullable(), programmeId: id.nullable(), level: level.nullable(), comment })
+  },
   // Academic structure
   "departments.save": { permission: "academic.manage", input: external_exports.strictObject({ id: id.nullable(), name: text(), code: text(12) }) },
   "programmes.save": {
@@ -19930,6 +19943,7 @@ var ACTIONS = {
     input: external_exports.strictObject({
       name: text(),
       abbreviation: text(20),
+      logoUrl: external_exports.string().trim().url().startsWith("https://").max(500).nullable().optional(),
       isDemo: external_exports.boolean(),
       structure: external_exports.enum(["tertiary", "school"]),
       repeatPolicy: external_exports.enum(["all_attempts", "best_attempt"]),
@@ -19959,6 +19973,7 @@ var ACTIONS = {
 var PERMISSIONS = {
   "users.manage": ["admin"],
   "students.manage": ["admin"],
+  "signups.decide": ["admin"],
   "academic.manage": ["admin"],
   "offerings.manage": ["admin"],
   "registrations.manage": ["admin"],
@@ -20082,6 +20097,8 @@ var AUDIT_SCOPE = {
   "students.create": "accounts",
   "students.update": "accounts",
   "students.import": "accounts",
+  "signup.submit": "accounts",
+  "signups.decide": "accounts",
   "departments.save": "academic",
   "programmes.save": "academic",
   "sessions.save": "academic",
@@ -20236,6 +20253,39 @@ function academicRecord(rows, policy) {
 }
 
 // server/build.ts
+function studentAccount(fields, uid, now) {
+  const id2 = ids.student(fields.regNo);
+  return {
+    student: {
+      id: id2,
+      regNo: fields.regNo,
+      fullName: fields.fullName,
+      nameLower: fields.fullName.toLowerCase(),
+      email: fields.email,
+      userUid: uid,
+      departmentId: fields.departmentId,
+      programmeId: fields.programmeId,
+      level: fields.level,
+      admissionSessionId: fields.admissionSessionId,
+      status: "active",
+      createdAt: now,
+      updatedAt: now
+    },
+    user: {
+      uid,
+      fullName: fields.fullName,
+      email: fields.email,
+      role: "student",
+      status: "active",
+      studentId: id2,
+      staffNo: null,
+      departmentId: fields.departmentId,
+      phone: null,
+      createdAt: now,
+      updatedAt: now
+    }
+  };
+}
 var SEMESTER_NAMES = { 1: "First Semester", 2: "Second Semester", 3: "Third Semester" };
 function sessionDoc(name, period, now, createdAt = now) {
   return { id: ids.session(name), name, ...period, order: Number(name.slice(0, 4)), createdAt, updatedAt: now };
@@ -20904,6 +20954,7 @@ var settings = {
       const existing2 = await load("settings", SETTINGS_DOC, tx);
       const saved2 = {
         ...general,
+        logoUrl: general.logoUrl ?? null,
         currentSessionId: existing2?.currentSessionId ?? null,
         currentSemesterId: existing2?.currentSemesterId ?? null,
         assessmentPolicy: { version: nextVersion(existing2?.assessmentPolicy, assessmentPolicy2), ...assessmentPolicy2 },
@@ -20931,34 +20982,7 @@ async function createStudent(input2, ctx) {
   const taken = () => conflict(`Registration number ${input2.regNo} is already registered.`);
   if (await load("students", id2)) throw taken();
   return withNewAuthUser(input2.email, input2.fullName, async (uid) => {
-    const student = {
-      id: id2,
-      regNo: input2.regNo,
-      fullName: input2.fullName,
-      nameLower: input2.fullName.toLowerCase(),
-      email: input2.email,
-      userUid: uid,
-      departmentId: input2.departmentId,
-      programmeId: input2.programmeId,
-      level: input2.level,
-      admissionSessionId: input2.admissionSessionId,
-      status: "active",
-      createdAt: ctx.now,
-      updatedAt: ctx.now
-    };
-    const user = {
-      uid,
-      fullName: input2.fullName,
-      email: input2.email,
-      role: "student",
-      status: "active",
-      studentId: id2,
-      staffNo: null,
-      departmentId: input2.departmentId,
-      phone: null,
-      createdAt: ctx.now,
-      updatedAt: ctx.now
-    };
+    const { student, user } = studentAccount(input2, uid, ctx.now);
     await db().runTransaction(async (tx) => {
       if (await load("students", id2, tx)) throw taken();
       tx.create(ref("students", id2), student);
@@ -21001,8 +21025,79 @@ var students = {
   }
 };
 
+// server/handlers/signups.ts
+var RECORD_EXISTS = "A student record with this registration number already exists. Reject this request and ask the student to activate with the email on record.";
+var signups = {
+  // The pipeline has already established: verified email, no users document. ctx.actor is the applicant.
+  "signup.submit": async (input2, ctx) => {
+    const { uid, email: email4 } = ctx.actor;
+    const studentId = ids.student(input2.regNo);
+    if (!studentId) throw invalid("The registration number has no letters or digits.");
+    const [record2, pending] = await Promise.all([
+      load("students", studentId),
+      col("signups").where("status", "==", "pending").get()
+    ]);
+    const regNoInUse = record2 !== null || pending.docs.some((doc) => doc.id !== uid && ids.student(doc.data().regNo) === studentId);
+    await db().runTransaction(async (tx) => {
+      const existing = await load("signups", uid, tx);
+      if (existing?.status === "approved") throw conflict("This account is already set up.");
+      const signup = {
+        uid,
+        fullName: input2.fullName,
+        email: email4,
+        regNo: input2.regNo,
+        status: "pending",
+        regNoInUse,
+        decidedBy: null,
+        decidedByName: null,
+        decisionComment: null,
+        decidedAt: null,
+        createdAt: ctx.now,
+        updatedAt: ctx.now
+      };
+      tx.set(ref("signups", uid), signup);
+    });
+    return { data: {}, audit: { targetType: "signup", targetId: uid, summary: `${input2.fullName} requested registration as ${input2.regNo}.` } };
+  },
+  "signups.decide": async (input2, ctx) => {
+    const decided = { decidedBy: ctx.actor.uid, decidedByName: ctx.actor.fullName, decisionComment: input2.comment || null, decidedAt: ctx.now, updatedAt: ctx.now };
+    const pendingOnly = (signup) => {
+      if (signup.status !== "pending") throw conflict(`This request has already been ${signup.status}.`);
+    };
+    if (!input2.approve) {
+      if (input2.comment.length < 5) throw invalid("Give the reason for rejecting, so the student knows what to correct.");
+      const signup = await db().runTransaction(async (tx) => {
+        const current = await need("signups", input2.uid, "The registration request", tx);
+        pendingOnly(current);
+        tx.update(ref("signups", input2.uid), { ...decided, status: "rejected" });
+        return current;
+      });
+      return { data: { studentId: null }, audit: { targetType: "signup", targetId: input2.uid, summary: `Rejected the registration request of ${signup.fullName} (${signup.regNo}).`, reason: input2.comment } };
+    }
+    const { departmentId, programmeId, level: level2 } = input2;
+    if (!departmentId || !programmeId || level2 === null) throw invalid("Choose the department, programme and level to approve this request.");
+    await assertPlacement({ departmentId, programmeId, level: level2 });
+    const student = await db().runTransaction(async (tx) => {
+      const signup = await need("signups", input2.uid, "The registration request", tx);
+      pendingOnly(signup);
+      const account = studentAccount({ regNo: signup.regNo, fullName: signup.fullName, email: signup.email, departmentId, programmeId, level: level2, admissionSessionId: null }, signup.uid, ctx.now);
+      const [record2, user] = await Promise.all([load("students", account.student.id, tx), load("users", signup.uid, tx)]);
+      if (record2) throw conflict(RECORD_EXISTS);
+      if (user) throw conflict("This account is already set up.");
+      tx.create(ref("students", account.student.id), account.student);
+      tx.create(ref("users", signup.uid), account.user);
+      tx.update(ref("signups", input2.uid), { ...decided, status: "approved", regNoInUse: false });
+      return account.student;
+    });
+    return {
+      data: { studentId: student.id },
+      audit: { targetType: "student", targetId: student.id, summary: `Approved the registration request of ${student.fullName} (${student.regNo}).`, reason: input2.comment }
+    };
+  }
+};
+
 // server/registry.ts
-var HANDLERS = { ...accounts, ...students, ...academic, ...offerings, ...settings, ...results, ...corrections };
+var HANDLERS = { ...accounts, ...students, ...signups, ...academic, ...offerings, ...settings, ...results, ...corrections };
 
 // server/app.ts
 var envelope = external_exports.strictObject({ action: external_exports.string(), input: external_exports.unknown() });
@@ -21012,25 +21107,51 @@ async function verifyToken(headers) {
   const token = header?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new ApiError("unauthenticated", "Sign in to continue.");
   try {
-    return (await auth().verifyIdToken(token)).uid;
+    const claims = await auth().verifyIdToken(token);
+    return { uid: claims.uid, email: claims.email ?? null, emailVerified: claims.email_verified === true, name: typeof claims.name === "string" ? claims.name : null };
   } catch (error62) {
     if (error62?.code === "auth/user-disabled") throw new ApiError("account_inactive", "This account is not active.");
     throw new ApiError("unauthenticated", "Your session is not valid. Sign in again.");
   }
 }
-async function execute(uid, body, requestId) {
-  const actor = await load("users", uid);
-  if (!actor) throw forbidden("This account has no record in the system.");
-  if (actor.status !== "active") throw new ApiError("account_inactive", `This account is ${actor.status}.`);
+function applicant(caller, existing, now) {
+  if (existing) throw conflict("This account is already set up.");
+  if (!caller.emailVerified || !caller.email) throw forbidden("Verify your email first.");
+  return {
+    uid: caller.uid,
+    fullName: caller.name ?? caller.email,
+    email: caller.email,
+    role: "student",
+    status: "active",
+    studentId: null,
+    staffNo: null,
+    departmentId: null,
+    phone: null,
+    createdAt: now,
+    updatedAt: now
+  };
+}
+async function execute(caller, body, requestId) {
+  const now = Date.now();
+  const record2 = await load("users", caller.uid);
   const request = envelope.safeParse(body);
-  if (!request.success || !isAction(request.data.action)) throw invalid("Unknown action.");
-  const name = request.data.action;
-  if (!can(actor.role, ACTIONS[name].permission)) throw forbidden("Your role does not allow this action.");
+  const name = request.success && isAction(request.data.action) ? request.data.action : null;
+  const permission = name ? ACTIONS[name].permission : void 0;
+  let actor;
+  if (name && permission === null) {
+    actor = applicant(caller, record2, now);
+  } else {
+    if (!record2) throw forbidden("This account has no record in the system.");
+    if (record2.status !== "active") throw new ApiError("account_inactive", `This account is ${record2.status}.`);
+    actor = record2;
+  }
+  if (!request.success || !name) throw invalid("Unknown action.");
+  if (permission && !can(actor.role, permission)) throw forbidden("Your role does not allow this action.");
   const input2 = ACTIONS[name].input.safeParse(request.data.input);
   if (!input2.success) {
     throw invalid("Some of the information sent is not valid.", input2.error.issues.map((issue2) => `${issue2.path.join(".") || "input"}: ${issue2.message}`));
   }
-  const ctx = { actor, requestId, now: Date.now() };
+  const ctx = { actor, requestId, now };
   const { data, audit } = await HANDLERS[name](input2.data, ctx);
   await writeAudit(name, ctx, audit);
   return data;

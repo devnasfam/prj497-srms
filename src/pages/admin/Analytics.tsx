@@ -3,8 +3,9 @@ import { mergeStats } from '@shared/analytics';
 import type { OfferingDoc } from '@shared/models';
 import { formatNumber, formatPercent, formatScore } from '@/lib/format';
 import { useInstitution } from '@/shell/institution';
-import { Alert, Card, CardHeader, DataTable, EmptyState, KpiCard, PageHeader, Select } from '@/ui';
+import { Alert, Card, CardHeader, DataTable, EmptyState, PageHeader, Select } from '@/ui';
 import { Bars, ChartCard, Donut, Lines } from '@/ui/charts';
+import { StatBand } from './results/StatBand';
 import { gradeRows, semesterLabel, semesterOptions, useDepartments, useSemesterOfferings, useSemesters, useStatusOfferings } from './results/data';
 
 /** Published batches merged per key, using only the statistics stored on each offering. */
@@ -45,18 +46,27 @@ export default function Analytics() {
 
   return (
     <>
-      <PageHeader title="Analytics" description="Institution-wide performance, from published results only." />
-      <div className="mb-4 max-w-xs">
-        <Select aria-label="Semester" value={semesterId ?? ''} onChange={(e) => setChosen(e.target.value)} options={semesterOptions(semesters.data)} />
-      </div>
+      <PageHeader
+        title="Analytics"
+        description="Institution-wide performance, from published results only."
+        actions={
+          <div className="w-full sm:w-72">
+            <Select aria-label="Semester" value={semesterId ?? ''} onChange={(e) => setChosen(e.target.value)} options={semesterOptions(semesters.data)} />
+          </div>
+        }
+      />
       {error && <Alert tone="danger" className="mb-4">{error.message}</Alert>}
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiCard label="Average score" value={<span className="num">{formatScore(stats.average)}</span>} loading={loading} />
-        <KpiCard label="Pass rate" value={<span className="num">{formatPercent(stats.passRate)}</span>} loading={loading} />
-        <KpiCard label="Scored results" value={<span className="num">{formatNumber(stats.scored)}</span>} hint="Course results with a score" loading={loading} />
-        <KpiCard label="Published courses" value={<span className="num">{formatNumber(published.length)}</span>} hint={`of ${formatNumber(offerings.data?.length)} offered`} loading={loading} />
-      </div>
+      <StatBand
+        className="mb-6"
+        loading={loading}
+        items={[
+          { label: 'Average score', value: formatScore(stats.average) },
+          { label: 'Pass rate', value: formatPercent(stats.passRate) },
+          { label: 'Scored results', value: formatNumber(stats.scored), hint: 'Course results with a score' },
+          { label: 'Published courses', value: formatNumber(published.length), hint: `of ${formatNumber(offerings.data?.length)} offered` },
+        ]}
+      />
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <ChartCard title="Grade distribution" loading={loading} empty={empty} emptyBody="No results are published for this semester yet.">
@@ -78,7 +88,7 @@ export default function Analytics() {
         <DataTable
           caption="Performance by department"
           columns={[
-            { key: 'name', header: 'Department', cell: (d) => d.name },
+            { key: 'name', header: 'Department', cell: (d) => <span className="block max-w-72 truncate font-medium text-ink">{d.name}</span> },
             { key: 'courses', header: 'Courses', cell: (d) => formatNumber(d.courses), align: 'right' },
             { key: 'scored', header: 'Scored', cell: (d) => formatNumber(d.stats.scored), align: 'right', hideBelow: 'sm' },
             { key: 'average', header: 'Average', cell: (d) => formatScore(d.stats.average), align: 'right' },

@@ -8,6 +8,7 @@ import type { Role } from './models';
 export const PERMISSIONS = {
   'users.manage': ['admin'],
   'students.manage': ['admin'],
+  'signups.decide': ['admin'],
   'academic.manage': ['admin'],
   'offerings.manage': ['admin'],
   'registrations.manage': ['admin'],

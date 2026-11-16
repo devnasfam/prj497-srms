@@ -6,8 +6,8 @@ import { canEditScores } from '@shared/workflow';
 import { useProfile } from '@/auth/context';
 import { ApiError } from '@/lib/api';
 import { getDocById, useAction, useAsync } from '@/lib/data';
-import { formatNumber } from '@/lib/format';
-import { Alert, Badge, Button, ButtonLink, Card, ConfirmDialog, EmptyState, PageHeader, Skeleton, StatusBadge } from '@/ui';
+import { formatDateTime, formatNumber, formatPercent, formatScore } from '@/lib/format';
+import { Alert, Button, ButtonLink, Card, ConfirmDialog, EmptyState, PageHeader, Skeleton, StatusBadge, cx } from '@/ui';
 import { CorrectionModal } from './CorrectionModal';
 import { ScoreTable } from './ScoreTable';
 import { courseLabel, periodLabel, useOfferingResults } from './data';
@@ -82,6 +82,32 @@ function Sheet({ offering, results, reloadOffering }: SheetProps) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsaved]);
 
+  const stats = offering.stats;
+  const summary: [label: string, value: string, tone?: string][] = editable
+    ? [
+        ['Students', formatNumber(rows.length)],
+        ['Complete', formatNumber(count('complete'))],
+        ['Missing', formatNumber(missing), missing ? 'text-warning-ink' : undefined],
+        ['Invalid', formatNumber(invalid), invalid ? 'text-danger' : undefined],
+      ]
+    : [
+        ['Students', formatNumber(rows.length)],
+        ['Average', formatScore(stats?.average)],
+        ['Pass rate', formatPercent(stats?.passRate)],
+        ['Highest', formatScore(stats?.highest)],
+        ['Lowest', formatScore(stats?.lowest)],
+      ];
+  const plural = (n: number, noun: string) => `${formatNumber(n)} ${noun}${n === 1 ? '' : 's'}`;
+  const standing = invalid
+    ? `Fix ${plural(invalid, 'invalid score')} before saving.`
+    : unsaved
+      ? `${plural(unsaved, 'unsaved change')}. Save the draft before submitting.`
+      : missing
+        ? `Draft saved. ${plural(missing, 'student')} still without a score.`
+        : rows.length
+          ? 'All scores saved. Ready to submit.'
+          : 'No students to score.';
+
   const reload = () => {
     results.reload();
     reloadOffering();
@@ -119,44 +145,46 @@ function Sheet({ offering, results, reloadOffering }: SheetProps) {
       />
 
       {offering.status === 'returned' && (
-        <Alert tone="warning" title="Returned for correction">{offering.reviewComment || 'The examination officer returned these results.'}</Alert>
+        <section aria-label="Returned for correction" className="mb-6 rounded-lg border border-line border-l-2 border-l-danger bg-surface px-5 py-4 shadow-card">
+          <h2 className="text-sm font-semibold text-danger-ink">Returned for correction</h2>
+          <p className="mt-1 max-w-3xl text-base text-ink">{offering.reviewComment || 'The examination officer returned these results.'}</p>
+          {offering.reviewedByName && (
+            <p className="num mt-2 text-xs text-ink-muted">{offering.reviewedByName}, {formatDateTime(offering.reviewedAt)}</p>
+          )}
+        </section>
       )}
       {!editable && (
-        <Alert tone="info" title="These results are locked">
+        <Alert tone="info" title="These results are locked" className="mb-6">
           {offering.status === 'published' ? 'They are published. To change a score, request a correction on the student.' : 'They have been submitted and cannot be edited now.'}
         </Alert>
       )}
-      {results.error && <Alert tone="danger" title="Could not load the results">{results.error.message}</Alert>}
+      {results.error && <Alert tone="danger" title="Could not load the results" className="mb-6">{results.error.message}</Alert>}
       {refusal.length > 0 && (
-        <Alert tone="danger" title="The results were not submitted">
+        <Alert tone="danger" title="The results were not submitted" className="mb-6">
           <ul className="list-disc pl-5">{refusal.map((line) => <li key={line}>{line}</li>)}</ul>
         </Alert>
       )}
 
       <Card padded={false}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <StatusBadge status={offering.status} />
-            {editable && results.data && (
-              <>
-                <Badge tone="success"><span className="num">{formatNumber(count('complete'))}</span> complete</Badge>
-                <Badge tone={missing ? 'warning' : 'neutral'}><span className="num">{formatNumber(missing)}</span> missing</Badge>
-                <Badge tone={invalid ? 'danger' : 'neutral'}><span className="num">{formatNumber(invalid)}</span> invalid</Badge>
-                {unsaved > 0 && <span className="font-medium text-warning-ink">Unsaved changes</span>}
-              </>
-            )}
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-3 border-b border-line px-5 py-4">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Score sheet</h2>
+            <div className="mt-1"><StatusBadge status={offering.status} /></div>
           </div>
-          {editable && (
-            <div className="flex flex-wrap gap-2 print:hidden">
-              <Button variant="secondary" loading={save.pending} disabled={busy || !unsaved || invalid > 0} onClick={saveDraft}>Save draft</Button>
-              <Button disabled={busy || rows.length === 0 || missing > 0 || invalid > 0 || unsaved > 0} onClick={() => setConfirming(true)}>Submit results</Button>
-            </div>
+          {results.data && (
+            <dl className="flex flex-wrap divide-x divide-line">
+              {summary.map(([label, value, tone]) => (
+                <div key={label} className="px-4 first:pl-0 sm:px-5">
+                  <dt className="text-xs text-ink-muted">{label}</dt>
+                  <dd className={cx('num text-lg leading-7 font-semibold', tone ?? 'text-ink')}>{value}</dd>
+                </div>
+              ))}
+            </dl>
           )}
         </div>
-        {editable && invalid > 0 && <p className="border-b border-line px-4 py-2 text-sm text-danger">Fix the invalid scores before saving.</p>}
 
         {!results.data && results.loading ? (
-          <div className="space-y-3 p-4"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
+          <div className="space-y-3 p-5"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /></div>
         ) : rows.length === 0 ? (
           !results.error && <EmptyState title="No students registered" body="Students appear here once an administrator registers them for this course." />
         ) : (
@@ -167,6 +195,16 @@ function Sheet({ offering, results, reloadOffering }: SheetProps) {
             onChange={(studentId, entry) => setEdits((current) => ({ ...current, [studentId]: entry }))}
             onRequestCorrection={offering.status === 'published' ? setCorrecting : undefined}
           />
+        )}
+
+        {editable && (
+          <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-b-lg border-t border-line bg-surface px-5 py-3 print:hidden">
+            <p role="status" className={cx('min-w-0 text-sm', invalid ? 'font-medium text-danger' : 'text-ink-soft')}>{standing}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" loading={save.pending} disabled={busy || !unsaved || invalid > 0} onClick={saveDraft}>Save draft</Button>
+              <Button disabled={busy || rows.length === 0 || missing > 0 || invalid > 0 || unsaved > 0} onClick={() => setConfirming(true)}>Submit results</Button>
+            </div>
+          </div>
         )}
       </Card>
 

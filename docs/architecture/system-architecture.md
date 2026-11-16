@@ -83,6 +83,7 @@ firestore.rules, firestore.indexes.json, firebase.json, vercel.json
 | `summaries` | all | all | none | own (`studentUid == uid`) |
 | `auditLogs` | all | own, or `scope == 'results'` | own (`actorUid == uid`) | none |
 | `policyHistory` | all | none | none | none |
+| `signups` | all | none | none | none (see below: the owner of `signups/{uid}` may `get` it, with or without a `users` document) |
 
 A query must be shaped so the rule can prove it: a lecturer's query on
 `results` has to include `where('lecturerUids', 'array-contains', uid)`, a
@@ -121,7 +122,8 @@ Each result row mirrors the batch `status`. A class is capped at
   link the administrator hands over (`users.setupLink`) or from the "Activate
   account" page, which sends Firebase's password email to the address on
   record. Knowing a registration number alone gives access to nothing.
-- There is no public sign-up that creates a record or chooses a role.
+- A public sign-up creates only a Firebase account. It never creates a record or
+  chooses a role: see "Student self-registration" below.
 - The first administrator is created by `npm run bootstrap:admin -- <email>`,
   run by someone holding the service-account credential.
 
@@ -136,3 +138,46 @@ Each result row mirrors the batch `status`. A class is capped at
 
 Demonstration policies (30/70 assessment, five-point scale, pass mark 40) are
 defaults marked `isDemo`. They are not the host institution's regulations.
+
+## Student self-registration
+
+A student who is not yet on the institution's record can ask to be added. The
+account that results is the same as one an administrator registers; the only
+difference is who typed the details, and an administrator still decides.
+
+```
+/get-started -> /sign-up          Firebase account (email + password), nothing in Firestore
+             -> /onboarding  1.   verify the email (Firebase's hosted action page, continue url /onboarding)
+                             2.   signup.submit { fullName, regNo }   -> signups/{uid} = pending
+                             3.   wait: pending | rejected (comment, resubmit) | approved
+/admin/signups                    signups.decide: approve (department, programme, level) or reject (comment)
+```
+
+- **No role, no record, until approved.** A self-registered account has no
+  `users/{uid}` document, so the rules deny it everything except
+  `get signups/{its own uid}`, and the server refuses every action except
+  `signup.submit`. The route guards send such an account to `/onboarding`.
+- **`signup.submit` has `permission: null`.** That is the one exception to step
+  2 of the pipeline: instead of a role, the server requires an ID token with
+  `email_verified === true` and NO `users` document ("Verify your email first."
+  / "This account is already set up."). The email stored is the token's, never
+  the form's. It may be sent again while the request is pending or rejected
+  (it returns to pending) and is refused once approved.
+- **Nothing leaks.** The response is always `{}`. Whether the registration
+  number matches a student record or another pending request is recorded as
+  `regNoInUse` on the signup, which only an administrator can read.
+- **`signups.decide` (admin).** Reject needs a comment of five characters or
+  more, shown to the applicant. Approve checks the placement, then in ONE
+  transaction creates `students/{id}` (`userUid` = the applicant's uid) and
+  `users/{uid}` (role `student`, active) with `server/build.ts studentAccount`
+  (the same constructor `students.create` uses) and marks the signup approved.
+  If a student record with that registration number already exists the
+  approval is refused with `conflict`: that student must activate with the
+  email on record instead, so a stranger can never take over a record by
+  knowing its number.
+- The browser's `users/{uid}` listener sees the new document and the guard
+  moves the student from `/onboarding` to `/student` without a reload.
+- Both actions are audited under the `accounts` scope. Index: `signups`
+  (`status`, `createdAt` desc). Tests: `tests/unit` (schemas), `tests/rules`
+  ("self-registration requests"), `tests/integration` ("student
+  self-registration"), and `node tests/e2e/signup-flow.mjs` against the running app.

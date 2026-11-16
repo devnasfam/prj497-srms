@@ -22,7 +22,7 @@ export function CardHeader({ title, description, action, divided }: CardHeaderPr
   return (
     <div className={cx('flex flex-wrap items-start justify-between gap-3', divided ? 'border-b border-line px-5 py-4' : 'mb-4')}>
       <div className="min-w-0">
-        <h2 className="text-base font-semibold text-ink">{title}</h2>
+        <h2 className="text-[0.9375rem] font-semibold tracking-tight text-ink">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-ink-muted">{description}</p>}
       </div>
       {action}

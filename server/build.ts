@@ -7,6 +7,24 @@ import {
   type SemesterDoc, type SessionDoc, type StudentDoc, type SummaryDoc, type UserDoc,
 } from '../shared/models';
 
+type StudentFields = Pick<StudentDoc, 'regNo' | 'fullName' | 'email' | 'departmentId' | 'programmeId' | 'level' | 'admissionSessionId'>;
+
+/** A student record and the account document that goes with it. Registration by an administrator and an approved sign-up both build them here. */
+export function studentAccount(fields: StudentFields, uid: string, now: number): { student: StudentDoc; user: UserDoc } {
+  const id = ids.student(fields.regNo);
+  return {
+    student: {
+      id, regNo: fields.regNo, fullName: fields.fullName, nameLower: fields.fullName.toLowerCase(), email: fields.email, userUid: uid,
+      departmentId: fields.departmentId, programmeId: fields.programmeId, level: fields.level, admissionSessionId: fields.admissionSessionId,
+      status: 'active', createdAt: now, updatedAt: now,
+    },
+    user: {
+      uid, fullName: fields.fullName, email: fields.email, role: 'student', status: 'active',
+      studentId: id, staffNo: null, departmentId: fields.departmentId, phone: null, createdAt: now, updatedAt: now,
+    },
+  };
+}
+
 export const SEMESTER_NAMES = { 1: 'First Semester', 2: 'Second Semester', 3: 'Third Semester' } as const;
 
 export function defaultSettings(now: number): InstitutionSettings {

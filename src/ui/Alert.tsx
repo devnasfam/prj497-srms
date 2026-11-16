@@ -17,7 +17,7 @@ export interface AlertProps {
 export function Alert({ tone = 'info', title, children, action, className }: AlertProps) {
   const Icon = ICON[tone];
   return (
-    <div role={tone === 'danger' ? 'alert' : undefined} className={cx('flex items-start gap-3 rounded-md border p-3 text-sm', TONE_SOFT[tone], TONE_BORDER[tone], className)}>
+    <div role={tone === 'danger' ? 'alert' : undefined} className={cx('flex items-start gap-3 rounded-md border px-3.5 py-3 text-sm', TONE_SOFT[tone], TONE_BORDER[tone], className)}>
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 flex-1">
         {title && <p className="font-semibold">{title}</p>}
@@ -31,8 +31,8 @@ export function Alert({ tone = 'info', title, children, action, className }: Ale
 /** Shown by the dashboard shell while settings.isDemo is true. */
 export function DemoBanner() {
   return (
-    <p className="border-b border-warning/40 bg-warning-soft px-4 py-1.5 text-center text-xs text-warning-ink print:hidden">
-      Demonstration data. Policies shown are sample defaults, not an institution's official regulations.
+    <p className="border-b border-line bg-paper-deep px-4 py-1 text-xs leading-5 text-ink-muted sm:px-6 lg:px-8 print:hidden">
+      <span className="font-medium text-warning-ink">Demonstration data.</span> Policies shown are sample defaults, not an institution's official regulations.
     </p>
   );
 }

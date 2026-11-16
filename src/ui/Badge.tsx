@@ -6,7 +6,7 @@ import { cx } from './cx';
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
-    <span className={cx('inline-flex items-center rounded-sm px-2 py-0.5 text-xs font-medium whitespace-nowrap', TONE_SOFT[tone], className)}>
+    <span className={cx('inline-flex h-5.5 items-center rounded-sm px-1.5 text-xs leading-none font-medium whitespace-nowrap', TONE_SOFT[tone], className)}>
       {children}
     </span>
   );

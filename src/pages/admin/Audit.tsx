@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { orderBy, where } from 'firebase/firestore';
 import { AUDIT_SCOPES, COLLECTIONS, ROLE_LABEL, type AuditLogDoc } from '@shared/models';
 import { formatDateTime } from '@/lib/format';
@@ -9,8 +10,8 @@ import { usePaged } from './people/usePaged';
 function Snapshot({ label, value }: { label: string; value: Record<string, unknown> | null }) {
   return (
     <div className="min-w-0">
-      <p className="text-xs tracking-wide text-ink-muted uppercase">{label}</p>
-      <pre className="num mt-1 max-h-64 overflow-auto rounded-md bg-paper-deep p-3 text-xs text-ink-soft">{value ? JSON.stringify(value, null, 2) : 'Nothing recorded'}</pre>
+      <p className="text-sm font-medium text-ink">{label}</p>
+      <pre className="num mt-1 max-h-64 overflow-auto rounded-md border border-line bg-surface p-3 text-xs text-ink-soft">{value ? JSON.stringify(value, null, 2) : 'Nothing recorded'}</pre>
     </div>
   );
 }
@@ -18,21 +19,28 @@ function Snapshot({ label, value }: { label: string; value: Record<string, unkno
 function Entry({ log }: { log: AuditLogDoc }) {
   const [open, setOpen] = useState(false);
   return (
-    <li className="px-4 py-3 sm:px-5">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full flex-col gap-1 text-left sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <span className="min-w-0">
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-14 w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-paper focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary active:bg-paper-deep sm:flex-row sm:items-center sm:gap-5 sm:px-5"
+      >
+        <span className="num shrink-0 text-sm text-ink-muted sm:w-40">{formatDateTime(log.at)}</span>
+        <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-ink">{log.summary}</span>
-          <span className="block text-xs text-ink-muted">{log.actorName}, {ROLE_LABEL[log.actorRole]} · <span className="num">{log.action}</span></span>
+          <span className="block truncate text-sm text-ink-muted">{log.actorName}, {ROLE_LABEL[log.actorRole]}</span>
         </span>
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex shrink-0 items-center gap-3">
           <Badge>{titleCase(log.scope)}</Badge>
-          <span className="num text-xs text-ink-muted">{formatDateTime(log.at)}</span>
+          <ChevronDown aria-hidden className={`size-4 text-ink-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>
       {open && (
-        <div className="mt-3 grid gap-3">
+        <div className="grid gap-3 border-t border-line bg-paper px-4 py-4 sm:px-5">
+          <p className="text-sm text-ink-muted">Action: <span className="num text-ink-soft">{log.action}</span></p>
           {log.reason && <p className="text-sm text-ink-soft">Reason: {log.reason}</p>}
-          <p className="text-xs break-all text-ink-muted">Target: {log.targetType} <span className="num">{log.targetId}</span></p>
+          <p className="text-sm break-all text-ink-muted">Target: {log.targetType} <span className="num">{log.targetId}</span></p>
           <div className="grid gap-3 md:grid-cols-2">
             <Snapshot label="Before" value={log.before} />
             <Snapshot label="After" value={log.after} />
@@ -50,7 +58,7 @@ export default function Audit() {
   return (
     <>
       <PageHeader title="Audit log" description="Every change made in the system, newest first." />
-      <div className="mb-4 max-w-xs">
+      <div className="mb-4 w-full sm:w-72">
         <Select aria-label="Filter by area" value={scope} onChange={(event) => setScope(event.target.value)} placeholder="All areas" options={AUDIT_SCOPES.map((value) => ({ value, label: titleCase(value) }))} />
       </div>
       {logs.error && <Alert tone="danger" className="mb-4">{logs.error.message}</Alert>}

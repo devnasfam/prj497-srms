@@ -23,6 +23,7 @@ export const settings: Handlers<'settings.update'> = {
       // Offerings keep the snapshots they were created with; nothing here rewrites them.
       const saved: InstitutionSettings = {
         ...general,
+        logoUrl: general.logoUrl ?? null,
         currentSessionId: existing?.currentSessionId ?? null,
         currentSemesterId: existing?.currentSemesterId ?? null,
         assessmentPolicy: { version: nextVersion(existing?.assessmentPolicy, assessmentPolicy), ...assessmentPolicy },

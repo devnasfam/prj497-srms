@@ -70,7 +70,7 @@ export default function Reports() {
             { id: 'outstanding', label: 'Outstanding results' },
           ]}
         />
-        <div className="my-4 max-w-md">
+        <div className="my-4 w-full sm:max-w-md">
           {tab === 'course' && (
             <Field label="Published course">
               <Select

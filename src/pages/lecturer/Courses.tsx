@@ -9,7 +9,7 @@ import { periodLabel, useMyOfferings } from './data';
 const progress = (o: OfferingDoc) => (o.stats ? `${formatNumber(o.stats.scored + o.stats.remarked)} of ${formatNumber(o.stats.count)}` : EMPTY);
 
 const columns: Column<OfferingDoc>[] = [
-  { key: 'course', header: 'Course', cell: (o) => (<><span className="font-medium">{o.courseCode}</span><span className="block text-ink-muted">{o.courseTitle}</span></>) },
+  { key: 'course', header: 'Course', cell: (o) => (<div className="max-w-64"><span className="num font-medium">{o.courseCode}</span><span className="block truncate text-xs text-ink-muted">{o.courseTitle}</span></div>) },
   { key: 'period', header: 'Semester', cell: periodLabel, hideBelow: 'md' },
   { key: 'status', header: 'Status', cell: (o) => <StatusBadge status={o.status} /> },
   { key: 'enrolled', header: 'Enrolled', align: 'right', cell: (o) => formatNumber(o.enrollmentCount) },
@@ -27,9 +27,9 @@ export default function Courses() {
   return (
     <>
       <PageHeader title="My courses" description="Open a course to enter or view its results." />
-      {offerings.error && <Alert tone="danger" title="Could not load your courses">{offerings.error.message}</Alert>}
+      {offerings.error && <Alert tone="danger" title="Could not load your courses" className="mb-6">{offerings.error.message}</Alert>}
       {semesters.length > 1 && (
-        <div className="max-w-xs">
+        <div className="mb-4 max-w-xs">
           <Select aria-label="Semester" options={semesters} placeholder="All semesters" value={semesterId} onChange={(e) => setSemesterId(e.target.value)} />
         </div>
       )}
