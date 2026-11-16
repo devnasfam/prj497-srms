@@ -24,8 +24,8 @@ if (!usingEmulators() && (confirmIndex < 0 || process.argv[confirmIndex + 1] !==
   process.exit(1);
 }
 const password = process.env.DEMO_PASSWORD;
-if (!password || password.length < 8) {
-  console.error('Set DEMO_PASSWORD (8 characters or more) for the four named demo accounts.');
+if (!password || password.length < 6) {
+  console.error('Set DEMO_PASSWORD (6 characters or more) for the four named demo accounts.');
   process.exit(1);
 }
 
