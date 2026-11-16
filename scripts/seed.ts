@@ -119,6 +119,7 @@ const students: StudentDoc[] = Array.from({ length: 40 }, (_, i) => {
     level: cohort === 0 ? 200 : 100, admissionSessionId: sessions[cohort].id, status: 'active' as const, createdAt: BASE, updatedAt: BASE,
   };
 });
+const showcaseId = students.find((s) => s.fullName.includes('(Demo Student)'))?.id;
 const ability = new Map(students.map((s) => [s.id, random() * 16 - 8]));
 
 // --- offerings and the workflow ---
@@ -130,10 +131,12 @@ function log(action: ActionName, actor: UserDoc, when: number, offering: Offerin
 
 function randomEntry(studentId: string, offering: OfferingDoc): ScoreEntry {
   const roll = random();
+  // The named demo student is a steady, above-average student, so the showcase account has a full record.
+  if (studentId === showcaseId) return { ca: around(22, 6, offering.assessmentPolicy.caMax), exam: around(45, 14, offering.assessmentPolicy.examMax), remark: 'none' };
   if (roll < 0.03) return { ca: null, exam: null, remark: 'absent' };
   if (roll < 0.045) return { ca: null, exam: null, remark: 'incomplete' };
   const lift = ability.get(studentId) ?? 0;
-  return { ca: around(18 + lift * 0.4, 14, offering.assessmentPolicy.caMax), exam: around(38 + lift, 34, offering.assessmentPolicy.examMax), remark: 'none' };
+  return { ca: around(18 + lift * 0.4, 14, offering.assessmentPolicy.caMax), exam: around(42 + lift, 26, offering.assessmentPolicy.examMax), remark: 'none' };
 }
 
 /** What stage each current-semester offering stops at; `entered` is the share of rows with scores. */
@@ -153,7 +156,8 @@ for (const semester of semesters) {
     const d = departments.findIndex((dep) => dep.id === course.departmentId);
     // The cohort admitted in session k reads level-100 courses in k and level-200 courses in k+1.
     const cohortSession = sessions.find((s) => s.order === Number(semester.sessionId.slice(0, 4)) - (course.level / 100 - 1));
-    const klass = students.filter((s) => s.departmentId === course.departmentId && s.admissionSessionId === cohortSession?.id);
+    // Every student in the cohort takes the course, whichever department offers it, so a semester has several courses.
+    const klass = students.filter((s) => s.admissionSessionId === cohortSession?.id);
     if (klass.length === 0) continue;
     // The named lecturer takes every second-semester CSC course and MTH 102, so they hold a draft, a returned and a published batch.
     const lecturer = (d === 0 && course.semester === 2) || course.id === 'mth-102' ? lecturers[0] : lecturers[d === 0 ? 1 : d + 1];

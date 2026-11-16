@@ -35,7 +35,7 @@ export default function SignIn() {
     <AuthLayout
       title="Sign in"
       intro="Use the email address and password of your Marksheet account."
-      footer={<>First time here? <Link to="/activate" className={authLink}>Activate your account</Link> or <Link to="/sign-up" className={authLink}>create a student account</Link>.</>}
+      footer={<>First time here? <Link to="/activate" className={authLink}>Activate your account</Link> or <Link to="/sign-up" className={authLink}>create an account</Link>.</>}
     >
       <form onSubmit={submit} noValidate className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
