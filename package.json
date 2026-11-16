@@ -18,7 +18,8 @@
     "test:integration": "firebase emulators:exec --only auth,firestore --project demo-prj497 \"vitest run tests/integration\"",
     "test:e2e": "playwright test",
     "seed": "tsx scripts/seed.ts",
-    "bootstrap:admin": "tsx scripts/bootstrap-admin.ts"
+    "bootstrap:admin": "tsx scripts/bootstrap-admin.ts",
+    "dev:all": "bash scripts/dev-all.sh"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
