@@ -65,7 +65,7 @@ for (const [role, paths] of Object.entries(ROLES)) {
   // A role must not reach another role's area.
   const foreign = role === 'admin' ? '/student' : '/admin';
   await page.goto(`${BASE}${foreign}`, { waitUntil: 'load' });
-  await page.waitForTimeout(2500);
+  await page.waitForURL((u) => !u.pathname.startsWith(foreign), { timeout: 10000 }).catch(() => {});
   const blocked = !new URL(page.url()).pathname.startsWith(foreign) || /unauthori|not allowed|access/i.test(await page.locator('body').innerText());
   console.log(`${blocked ? 'ok  ' : 'FAIL'} ${role} is kept out of ${foreign}`);
   if (!blocked) failures += 1;
